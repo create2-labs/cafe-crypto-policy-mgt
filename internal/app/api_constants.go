@@ -28,6 +28,8 @@ const (
 	authOutcomeUnavailable = "unavailable"
 
 	authReasonPrincipalMissing             = "principal_missing"
+	authReasonScanIDKeyNotExact            = "scan_id_key_not_exact"
+	authReasonScanPayloadNotJSONObject     = "scan_payload_not_json_object"
 	authReasonScanIDMalformed              = "scan_id_malformed"
 	authReasonScanAuthBuildFailed          = "scan_authorization_request_build_failed"
 	authReasonScanAuthFailed               = "scan_authorization_request_failed"

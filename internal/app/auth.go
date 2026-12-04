@@ -612,8 +612,8 @@ func extractScanIDsForAuthorization(r *http.Request) ([]string, authz.APIError, 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		return nil, authz.APIError{
-			Code:    "AUTHZ_SCAN_PAYLOAD_READ_FAILED",
-			Message: "Could not read request payload for scan authorization.",
+			Code:    authCodeScanPayloadReadFailed,
+			Message: errMsgScanPayloadReadFailed,
 		}, http.StatusBadRequest
 	}
 	r.Body = io.NopCloser(bytes.NewBuffer(body))
@@ -622,7 +622,19 @@ func extractScanIDsForAuthorization(r *http.Request) ([]string, authz.APIError, 
 	}
 	payload := map[string]any{}
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return nil, authz.APIError{}, http.StatusOK
+		return nil, authz.APIError{
+			Code:    authCodeScanPayloadReadFailed,
+			Message: errMsgScanPayloadReadFailed,
+			Details: map[string]any{jsonKeyReason: authReasonScanPayloadNotJSONObject},
+		}, http.StatusBadRequest
+	}
+	policyContext, _ := payload["policy_context"].(map[string]any)
+	if hasNonExactScanIDKey(payload) || hasNonExactScanIDKey(policyContext) {
+		return nil, authz.APIError{
+			Code:    authCodeScanIDMalformed,
+			Message: errMsgScanIDMalformed,
+			Details: map[string]any{jsonKeyReason: authReasonScanIDKeyNotExact},
+		}, http.StatusBadRequest
 	}
 	scanIDs, malformed := collectScanIDs(payload)
 	if malformed {
@@ -671,6 +683,18 @@ func scanIDsFromOwnerPoliciesGETQuery(r *http.Request) ([]string, authz.APIError
 		}, http.StatusBadRequest
 	}
 	return []string{norm}, authz.APIError{}, http.StatusOK
+}
+
+// hasNonExactScanIDKey reports whether m has a key that differs from "scan_id"
+// but matches it when letter case is ignored, as encoding/json does when it
+// decodes a struct field (OC-P29c, design 7.3 rule 2).
+func hasNonExactScanIDKey(m map[string]any) bool {
+	for k := range m {
+		if k != jsonFieldScanID && strings.EqualFold(k, jsonFieldScanID) {
+			return true
+		}
+	}
+	return false
 }
 
 func collectScanIDs(payload map[string]any) ([]string, bool) {

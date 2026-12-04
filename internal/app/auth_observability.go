@@ -12,9 +12,12 @@ import (
 )
 
 const (
+	errMsgScanPayloadReadFailed = "Could not read request payload for scan authorization."
+
 	authCodeUnauthenticated       = "AUTH_UNAUTHENTICATED"
 	authCodeValidationUnavailable = "AUTH_VALIDATION_UNAVAILABLE"
 	authCodeScanIDMalformed       = "AUTHZ_SCAN_ID_MALFORMED"
+	authCodeScanPayloadReadFailed = "AUTHZ_SCAN_PAYLOAD_READ_FAILED"
 	authCodeScanIDConflict        = "AUTHZ_SCAN_ID_CONFLICT"
 	authCodeScanForbidden         = "AUTHZ_SCAN_FORBIDDEN"
 	authCodeScanUnavailable       = "AUTHZ_SCAN_UNAVAILABLE"
