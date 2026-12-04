@@ -134,7 +134,6 @@ func (r *PolicySelectionRequest) NormalizeAndValidate() error {
 	return r.Validate()
 }
 
-
 func normalizeProviderModes(in []ProviderMode) []ProviderMode {
 	if len(in) == 0 {
 		return nil
@@ -150,7 +149,6 @@ func normalizeProviderModes(in []ProviderMode) []ProviderMode {
 	}
 	return out
 }
-
 
 func isValidApprovalMode(mode ApprovalMode) bool {
 	switch mode {

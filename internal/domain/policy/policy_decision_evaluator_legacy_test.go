@@ -130,7 +130,6 @@ func buildRankedCandidate(
 	}
 }
 
-
 type candidateProfileView struct {
 	RequiredPosture  vocabulary.CurrentPQPosture
 	ResultingPosture vocabulary.CurrentPQPosture
@@ -163,7 +162,6 @@ func resolveProfileView(reg *provider.Registry, candidate PolicyDecisionCandidat
 	return view
 }
 
-
 func deriveStablePolicyID(inst *CryptoPolicyInstance) string {
 	if inst == nil {
 		return ""
@@ -172,4 +170,3 @@ func deriveStablePolicyID(inst *CryptoPolicyInstance) string {
 	// the stable lexical tie-break identifier from the normalized instance id.
 	return normalizeASCIIUpper(inst.ID)
 }
-

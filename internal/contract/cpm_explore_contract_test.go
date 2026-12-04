@@ -20,8 +20,8 @@ func TestCPMExplore_optionAValidReturns200(t *testing.T) {
 
 	detail := loadJSONFixture(t, "discovery_v1_wallet_scan_detail.json")
 	body := map[string]any{
-		"scan_id":           optionAScanID,
-		"policy_context":    policyContextFromDiscoveryV1Detail(detail),
+		"scan_id":          optionAScanID,
+		"policy_context":   policyContextFromDiscoveryV1Detail(detail),
 		"crypto_policy_id": validOptionACryptoPolicyID(),
 	}
 	raw, _ := json.Marshal(body)

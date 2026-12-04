@@ -14,23 +14,24 @@ import (
 	"strings"
 	"time"
 
+	"github.com/create2-labs/cafe-crypto-policy-mgt/internal/api"
 	"github.com/create2-labs/cafe-crypto-policy-mgt/internal/authz"
 	"github.com/create2-labs/cafe-crypto-policy-mgt/internal/cpmroutes"
 )
 
 type authConfig struct {
-	Required                            bool
-	SessionValidationURL                string
-	SessionValidationTimeoutSec         int
-	SessionValidationServiceToken       string
-	ScanAuthorizationURL                string
-	ScanAuthorizationTimeoutSec         int
-	ScanAuthorizationServiceToken       string
-	ClockSkewSec                        int
-	Observability                       *authObservability
+	Required                      bool
+	SessionValidationURL          string
+	SessionValidationTimeoutSec   int
+	SessionValidationServiceToken string
+	ScanAuthorizationURL          string
+	ScanAuthorizationTimeoutSec   int
+	ScanAuthorizationServiceToken string
+	ClockSkewSec                  int
+	Observability                 *authObservability
 	// DiscoveryHTTPBaseURL is the Discovery service origin (e.g. http://discovery:8080) for
 	// GET /discovery/v1/wallets/scans/{scan_id} during POST …/policies/assessment/request (PR13g).
-	DiscoveryHTTPBaseURL string
+	DiscoveryHTTPBaseURL    string
 	DiscoveryHTTPTimeoutSec int
 	// AssessmentNATSPublish publishes the policy.assessment.requested payload; nil → 503 on the route.
 	AssessmentNATSPublish func(ctx context.Context, subject string, payload []byte) error
@@ -179,7 +180,7 @@ func enforceScanImmutabilityGuards(ctx context.Context, r *http.Request, cfg aut
 		}, http.StatusServiceUnavailable
 	}
 	authz := r.Header.Get("Authorization")
-	targetAddress, derr := fetchWalletTargetAddressForScan(ctx, cfg, authz, requestID, requestedScanID)
+	targetAddress, detailJSON, derr := fetchWalletTargetAddressForScan(ctx, cfg, authz, requestID, requestedScanID)
 	if derr != nil {
 		switch {
 		case errors.Is(derr, errDiscoveryScanNotFound), errors.Is(derr, errDiscoveryScanNotWallet):
@@ -205,6 +206,18 @@ func enforceScanImmutabilityGuards(ctx context.Context, r *http.Request, cfg aut
 			message: w2Err.message,
 		}, w2Err.status
 	}
+	if eoaErr := api.EnsureWalletScanDetailEOA(detailJSON); eoaErr != nil {
+		if errors.Is(eoaErr, api.ErrWalletScanDetailNotEOA) {
+			return &immutabilityGuardError{
+				code:    errCodeAddressNotEOA,
+				message: errMsgAddressNotEOA,
+			}, http.StatusUnprocessableEntity
+		}
+		return &immutabilityGuardError{
+			code:    walletAuthCodeDiscoveryUnavailable,
+			message: "discovery is unavailable",
+		}, http.StatusServiceUnavailable
+	}
 	return nil, http.StatusOK
 }
 
@@ -229,18 +242,22 @@ type walletScanListEnvelope struct {
 	Limit int                  `json:"limit"`
 }
 
-func fetchWalletTargetAddressForScan(ctx context.Context, cfg authConfig, authorization, requestID, scanID string) (string, error) {
+func fetchWalletTargetAddressForScan(ctx context.Context, cfg authConfig, authorization, requestID, scanID string) (string, []byte, error) {
 	detailJSON, st, err := fetchDiscoveryWalletScanDetail(ctx, cfg, authorization, requestID, scanID)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if st == http.StatusNotFound {
-		return "", errDiscoveryScanNotFound
+		return "", nil, errDiscoveryScanNotFound
 	}
 	if st != http.StatusOK {
-		return "", fmt.Errorf("discovery wallet scan detail returned %d", st)
+		return "", nil, fmt.Errorf("discovery wallet scan detail returned %d", st)
 	}
-	return targetAddressFromWalletScanDetailJSON(detailJSON)
+	addr, err := targetAddressFromWalletScanDetailJSON(detailJSON)
+	if err != nil {
+		return "", nil, err
+	}
+	return addr, detailJSON, nil
 }
 
 func fetchWalletLatestCompletedScanID(ctx context.Context, cfg authConfig, authorization, requestID, targetAddress string) (string, error) {

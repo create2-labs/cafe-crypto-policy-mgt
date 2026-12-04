@@ -232,6 +232,8 @@ func parseWalletScanAssessmentSource(w http.ResponseWriter, detailJSON []byte) (
 		switch {
 		case errors.Is(err, api.ErrWalletScanDetailTLS), errors.Is(err, api.ErrWalletScanDetailNoResult):
 			writeJSON(w, http.StatusNotFound, apiErrorJSON(errCodeNotFound, errMsgScanNotFound))
+		case errors.Is(err, api.ErrWalletScanDetailNotEOA):
+			writeJSON(w, http.StatusUnprocessableEntity, apiErrorJSON(errCodeAddressNotEOA, errMsgAddressNotEOA))
 		default:
 			writeJSON(w, http.StatusBadRequest, apiErrorJSON("wallet_scan_detail_invalid", err.Error()))
 		}

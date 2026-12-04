@@ -47,7 +47,7 @@ func TestDiscoveryV1WalletScanDetailStableFields(t *testing.T) {
 	for _, key := range []string{
 		"target_address",
 		"chain_ids",
-		"wallet_type",
+		"account_type",
 		"current_pq_posture",
 	} {
 		if _, ok := result[key]; !ok {

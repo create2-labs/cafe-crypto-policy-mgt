@@ -51,7 +51,6 @@ type CryptoPolicyInstance struct {
 	Governance         GovernanceMetadata     `json:"governance,omitempty"`
 }
 
-
 // PolicyScope identifies where the instance applies.
 type PolicyScope struct {
 	Name              string   `json:"name"`
@@ -155,7 +154,6 @@ func (i *CryptoPolicyInstance) Validate() error {
 	}
 	return nil
 }
-
 
 // Validate checks scope consistency.
 func (s *PolicyScope) Validate() error {

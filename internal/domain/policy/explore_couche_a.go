@@ -97,9 +97,9 @@ func (e ExploreCoucheAEvaluator) EvaluateExploreCoucheA(
 				ManifestVersion:   resolved.ProviderVersion,
 			}); !ok {
 				decision.RejectedCandidates = append(decision.RejectedCandidates, RejectedPolicy{
-					CandidateID:         resolved.ProviderID + "/" + resolved.Profile.SolutionProfileID,
-					PolicyID:            normalizeASCIIUpper(cp.ID),
-					RequiredPosture:     cp.RequiredPosture,
+					CandidateID:     resolved.ProviderID + "/" + resolved.Profile.SolutionProfileID,
+					PolicyID:        normalizeASCIIUpper(cp.ID),
+					RequiredPosture: cp.RequiredPosture,
 					SolutionProfileRef: SolutionProfileRef{
 						ProviderID:        resolved.ProviderID,
 						SolutionProfileID: resolved.Profile.SolutionProfileID,

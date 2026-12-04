@@ -117,9 +117,9 @@ func TestEvaluateHardCompatibility_table(t *testing.T) {
 			wantCode: FindingCodeNewWallet,
 		},
 		{
-			name: "non_eoa_reject",
-			obs:  HardObservation{AccountKind: "erc4337_smart_account", ChainIDs: []int64{11155111}},
-			req:  baseReq,
+			name:     "non_eoa_reject",
+			obs:      HardObservation{AccountKind: "erc4337_smart_account", ChainIDs: []int64{11155111}},
+			req:      baseReq,
 			wantCode: FindingCodeWalletType,
 		},
 		{

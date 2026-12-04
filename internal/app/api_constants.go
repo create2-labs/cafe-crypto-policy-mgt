@@ -1,12 +1,12 @@
 package app
 
 const (
-	jsonKeyError      = "error"
-	jsonKeyMessage    = "message"
-	jsonKeyReason     = "reason"
-	jsonKeyDetails    = "details"
-	jsonKeyCode       = "code"
-	jsonKeyRequestID  = "request_id"
+	jsonKeyError     = "error"
+	jsonKeyMessage   = "message"
+	jsonKeyReason    = "reason"
+	jsonKeyDetails   = "details"
+	jsonKeyCode      = "code"
+	jsonKeyRequestID = "request_id"
 
 	errMsgAuthenticationRequired       = "authentication required"
 	errMsgIDRequired                   = "id is required"
@@ -20,20 +20,23 @@ const (
 	errCodeDiscoveryUnavailable   = "discovery_unavailable"
 	errCodeInternalError          = "internal_error"
 	errCodePersistenceUnavailable = "PERSISTENCE_UNAVAILABLE"
+	errCodeAddressNotEOA          = "ADDRESS_NOT_EOA"
 
-	authOutcomeDenied        = "denied"
-	authOutcomeUnavailable   = "unavailable"
+	errMsgAddressNotEOA = "the scan does not qualify the address as an eoa; only an eoa is eligible"
 
-	authReasonPrincipalMissing              = "principal_missing"
-	authReasonScanIDMalformed               = "scan_id_malformed"
-	authReasonScanAuthBuildFailed           = "scan_authorization_request_build_failed"
-	authReasonScanAuthFailed                = "scan_authorization_request_failed"
-	authReasonScanAuthInvalidResponse       = "scan_authorization_invalid_response"
-	authReasonScanAuthDenied                = "scan_authorization_denied"
-	authReasonScanAuthURLNotConfigured      = "scan_authorization_url_not_configured"
-	authReasonScanAuthUpstreamUnauthorized  = "scan_authorization_upstream_unauthorized"
-	authReasonScanAuthUpstream5xx           = "scan_authorization_upstream_5xx"
-	authReasonScanAuthUnexpectedStatus      = "scan_authorization_unexpected_status"
+	authOutcomeDenied      = "denied"
+	authOutcomeUnavailable = "unavailable"
+
+	authReasonPrincipalMissing             = "principal_missing"
+	authReasonScanIDMalformed              = "scan_id_malformed"
+	authReasonScanAuthBuildFailed          = "scan_authorization_request_build_failed"
+	authReasonScanAuthFailed               = "scan_authorization_request_failed"
+	authReasonScanAuthInvalidResponse      = "scan_authorization_invalid_response"
+	authReasonScanAuthDenied               = "scan_authorization_denied"
+	authReasonScanAuthURLNotConfigured     = "scan_authorization_url_not_configured"
+	authReasonScanAuthUpstreamUnauthorized = "scan_authorization_upstream_unauthorized"
+	authReasonScanAuthUpstream5xx          = "scan_authorization_upstream_5xx"
+	authReasonScanAuthUnexpectedStatus     = "scan_authorization_unexpected_status"
 
 	errMsgScanIDMalformed = "scan_id is malformed"
 

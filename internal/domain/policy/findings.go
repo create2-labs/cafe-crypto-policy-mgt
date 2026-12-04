@@ -9,4 +9,3 @@ func fieldFinding(code, message, field string) AssessmentFinding {
 	finding.Field = field
 	return finding
 }
-

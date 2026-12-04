@@ -174,7 +174,6 @@ func newAssessmentTestHandler(t *testing.T, harness assessmentHarness) http.Hand
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -281,19 +280,49 @@ func validAssessmentBody() map[string]any {
 	}
 }
 
-func validWalletScanDetailJSON() []byte {
-	body := map[string]any{
-		"scan_id": testAssessmentScanID,
-		"status":  "completed",
-		"result": map[string]any{
-			"target_address":     "0x742d35cc6634c0532925a3b844bc454e4438f44e",
-			"chain_ids":          []int64{1},
-			"wallet_type":        "eoa",
-			"current_pq_posture": "hybrid",
-			"algorithm":          "ECDSA-secp256k1",
-			"scanned_at":         "2026-04-17T09:59:58Z",
-		},
+func validWalletScanDetailJSON() []byte { return walletScanDetailJSON("eoa") }
+
+// walletScanDetailJSON builds a completed Discovery wallet scan detail; an empty accountType omits account_type.
+func walletScanDetailJSON(accountType string) []byte {
+	result := map[string]any{
+		"target_address":     "0x742d35cc6634c0532925a3b844bc454e4438f44e",
+		"chain_ids":          []int64{1},
+		"current_pq_posture": "hybrid",
+		"algorithm":          "ECDSA-secp256k1",
+		"scanned_at":         "2026-04-17T09:59:58Z",
 	}
-	raw, _ := json.Marshal(body)
+	if accountType != "" {
+		result["account_type"] = accountType
+	}
+	raw, _ := json.Marshal(map[string]any{"scan_id": testAssessmentScanID, "status": "completed", "result": result})
 	return raw
+}
+
+// CA1.4: a contract, blank, or untyped scan is refused with 422 ADDRESS_NOT_EOA and nothing is published (§7.1 rules 1, 4).
+func TestPoliciesAssessmentRequest_AddressNotEOA(t *testing.T) {
+	for _, accountType := range []string{"contract", "blank", ""} {
+		t.Run("account_type="+accountType, func(t *testing.T) {
+			published := false
+			h := newAssessmentTestHandler(t, assessmentHarness{
+				scanAuthzAllowed: true,
+				walletDetail:     walletScanDetailJSON(accountType),
+				natsPublish:      func(context.Context, string, []byte) error { published = true; return nil },
+			})
+			res := postAssessment(t, h, mustAssessmentToken(t), validAssessmentBody())
+			assertAddressNotEOA(t, res.Code, res.Body.Bytes())
+			if published {
+				t.Fatalf("assessment published for account_type %q", accountType)
+			}
+		})
+	}
+}
+
+func assertAddressNotEOA(t *testing.T, code int, body []byte) {
+	t.Helper()
+	var out map[string]string
+	_ = json.Unmarshal(body, &out)
+	if code != http.StatusUnprocessableEntity || out["error"] != "ADDRESS_NOT_EOA" ||
+		out["message"] != "the scan does not qualify the address as an eoa; only an eoa is eligible" {
+		t.Fatalf("want 422 ADDRESS_NOT_EOA, got %d body=%s", code, body)
+	}
 }

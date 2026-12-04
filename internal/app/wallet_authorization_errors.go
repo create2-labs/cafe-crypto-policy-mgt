@@ -7,7 +7,6 @@ const (
 	walletAuthCodeInvalidAddress       = "INVALID_WALLET_ADDRESS"
 	walletAuthCodeChainIDRequired      = "CHAIN_ID_REQUIRED"
 	walletAuthCodeScanNotFound         = "SCAN_NOT_FOUND"
-	walletAuthCodeUnsupportedWallet    = "UNSUPPORTED_WALLET_TYPE"
 	walletAuthCodeActionRequired       = "WALLET_AUTHORIZATION_ACTION_MISMATCH"
 	walletAuthCodeControlProofRequired = "WALLET_CONTROL_PROOF_REQUIRED"
 
