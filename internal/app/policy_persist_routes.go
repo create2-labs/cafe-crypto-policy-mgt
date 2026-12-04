@@ -82,6 +82,10 @@ func handlePolicyPersist(w http.ResponseWriter, r *http.Request, store persisten
 		writeWalletAuthorizationError(w, r, obs, w2Err.status, w2Err.code, w2Err.message)
 		return
 	}
+	if eoaErr := ensureScanAddressEOA(r.Context(), r, cfg, requestID, normScanID); eoaErr != nil {
+		writeWalletAuthorizationError(w, r, obs, eoaErr.status, eoaErr.code, eoaErr.message)
+		return
+	}
 
 	digest, canonical, digestErr := payloadhash.DigestCanonicalJSON(req.Payload)
 	if digestErr != nil {

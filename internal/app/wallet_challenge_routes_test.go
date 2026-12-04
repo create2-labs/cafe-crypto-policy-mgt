@@ -57,6 +57,13 @@ func newWalletChallengeTestHandler(t *testing.T) http.Handler {
 // When discoveryUp is false, Discovery returns 503 (fail-closed).
 func newWalletChallengeTestHandlerWithW2(t *testing.T, wallet, latestScanID string, discoveryUp bool) http.Handler {
 	t.Helper()
+	return newWalletChallengeTestHandlerWithDetail(t, wallet, latestScanID, discoveryUp, "eoa", http.StatusOK)
+}
+
+// newWalletChallengeTestHandlerWithDetail also serves GET /discovery/v1/wallets/scans/{scan_id}
+// with the account_type chosen by the test (design §7.2); detailStatus other than 200 mocks a failing detail read.
+func newWalletChallengeTestHandlerWithDetail(t *testing.T, wallet, latestScanID string, discoveryUp bool, accountType string, detailStatus int) http.Handler {
+	t.Helper()
 	introspect := newDiscoveryValidationServer(t, discoveryValidationTestConfig{status: http.StatusOK})
 	t.Cleanup(introspect.Close)
 	scanAuthz := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -75,6 +82,15 @@ func newWalletChallengeTestHandlerWithW2(t *testing.T, wallet, latestScanID stri
 			strings.EqualFold(r.URL.Query().Get("address"), wallet) {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"items":[{"scan_id":"` + latestScanID + `","status":"completed"}],"total":1,"limit":1,"offset":0}`))
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/discovery/v1/wallets/scans/") {
+			if detailStatus != http.StatusOK {
+				w.WriteHeader(detailStatus)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"scan_id":"` + latestScanID + `","status":"completed","result":{"account_type":"` + accountType + `"}}`))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
@@ -408,6 +424,47 @@ func TestWalletChallenge_DiscoveryDownFailClosed503(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("want 503, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	assertAuthErrorPayload(t, rec, walletAuthCodeDiscoveryUnavailable)
+}
+
+func postWalletChallenge(t *testing.T, h http.Handler, subject string) *httptest.ResponseRecorder {
+	t.Helper()
+	token := mustToken(t, subject)
+	payloadJSON, _ := readWalletChallengeGoldenPayload(t, "hashed_payload_minimal")
+	req := httptest.NewRequest(http.MethodPost, cpmroutes.WalletChallenges, strings.NewReader(
+		walletChallengeBody(t, payloadJSON, nil),
+	))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+// Design §7.2 and plan N2: the challenge refuses a scan that is not an eoa; no message is issued.
+func TestWalletChallenge_AddressNotEOA(t *testing.T) {
+	for _, accountType := range []string{"contract", "blank"} {
+		t.Run(accountType, func(t *testing.T) {
+			h := newWalletChallengeTestHandlerWithDetail(t, walletChallengeTestWallet, walletChallengeTestScanID, true, accountType, http.StatusOK)
+			rec := postWalletChallenge(t, h, "wallet-challenge-not-eoa-"+accountType)
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("want 422, got %d body=%s", rec.Code, rec.Body.String())
+			}
+			assertAuthErrorPayload(t, rec, errCodeAddressNotEOA)
+			if strings.Contains(rec.Body.String(), `"message":"`+walletChallengeTestDomain) || strings.Contains(rec.Body.String(), "payload_sha256") {
+				t.Fatalf("refused challenge must not issue a message: %s", rec.Body.String())
+			}
+		})
+	}
+}
+
+// Design §7.2: a failing detail read is fail-closed, 503 DISCOVERY_UNAVAILABLE.
+func TestWalletChallenge_ScanDetailUnavailable503(t *testing.T) {
+	h := newWalletChallengeTestHandlerWithDetail(t, walletChallengeTestWallet, walletChallengeTestScanID, true, "eoa", http.StatusServiceUnavailable)
+	rec := postWalletChallenge(t, h, "wallet-challenge-detail-down")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("want 503, got %d body=%s", rec.Code, rec.Body.String())
 	}

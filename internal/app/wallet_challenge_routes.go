@@ -71,6 +71,10 @@ func handleWalletChallenge(w http.ResponseWriter, r *http.Request, cfg authConfi
 		writeWalletAuthorizationError(w, r, obs, w2Err.status, w2Err.code, w2Err.message)
 		return
 	}
+	if eoaErr := ensureScanAddressEOA(r.Context(), r, cfg, requestID, normScanID); eoaErr != nil {
+		writeWalletAuthorizationError(w, r, obs, eoaErr.status, eoaErr.code, eoaErr.message)
+		return
+	}
 
 	digest, digestErr := payloadhash.DigestJSON(req.Payload)
 	if digestErr != nil {

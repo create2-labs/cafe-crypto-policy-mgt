@@ -109,6 +109,7 @@ func TestCPMV1OpenAPI_CP_PersistSchemasDocumented(t *testing.T) {
 		"POLICY_ALREADY_EXISTS",
 		"SCAN_NOT_LATEST",
 		"DISCOVERY_UNAVAILABLE",
+		"ADDRESS_NOT_EOA",
 		"PAYLOAD_SHA256_MISMATCH",
 	}
 	forbiddenCodes := []string{
