@@ -30,7 +30,7 @@ type walletPolicyContextWire struct {
 type walletScanResultV1Wire struct {
 	TargetAddress    string  `json:"target_address,omitempty"`
 	ChainIDs         []int64 `json:"chain_ids,omitempty"`
-	WalletType       string  `json:"wallet_type,omitempty"`
+	AccountType      string  `json:"account_type,omitempty"`
 	CurrentPQPosture string  `json:"current_pq_posture,omitempty"`
 	CurrentAlgorithm string  `json:"current_algorithm,omitempty"`
 	Algorithm        string  `json:"algorithm,omitempty"`
@@ -56,7 +56,7 @@ func parsePolicyContextFlexible(raw []byte) (*walletPolicyContextWire, error) {
 		out := &walletPolicyContextWire{
 			WalletAddress:    strings.TrimSpace(res.TargetAddress),
 			TargetAddress:    strings.TrimSpace(res.TargetAddress),
-			WalletType:       res.WalletType,
+			WalletType:       res.AccountType,
 			ChainIDs:         append([]int64(nil), res.ChainIDs...),
 			CurrentAlgorithm: pickAlgorithm(res.CurrentAlgorithm, res.Algorithm),
 			CurrentPQPosture: res.CurrentPQPosture,
@@ -91,9 +91,6 @@ func observationFromWalletPolicyContext(pc *walletPolicyContextWire) (walletobse
 		return walletobserved.Payload{}, fmt.Errorf("policy_context is nil")
 	}
 	kind := normalizeWireAccountKind(pc.WalletType)
-	if !v01.AccountKind(kind).IsValid() {
-		return walletobserved.Payload{}, fmt.Errorf("policy_context.wallet_type resolves to invalid account_kind %q", kind)
-	}
 
 	algo := normalizeWireAlgorithmID(pc.CurrentAlgorithm)
 	if algo == "" {
@@ -164,31 +161,11 @@ func mapWirePQPostureToV01Exported(raw string) (string, error) {
 	}
 }
 
+// normalizeWireAccountKind maps a wire account type to the v0.1 account kind: only "eoa"
+// (case-insensitive, trimmed) is an eoa; every other value is unknown.
 func normalizeWireAccountKind(walletType string) string {
-	s := strings.TrimSpace(walletType)
-	switch strings.ToUpper(s) {
-	case "EOA":
+	if strings.EqualFold(strings.TrimSpace(walletType), string(v01.AccountKindEOA)) {
 		return string(v01.AccountKindEOA)
-	case "AA":
-		return string(v01.AccountKindERC4337SmartAccount)
-	case "CONTRACT":
-		return string(v01.AccountKindContractAccount)
-	case "SMART_ACCOUNT":
-		return string(v01.AccountKindERC4337SmartAccount)
-	}
-	lt := strings.ToLower(s)
-	switch lt {
-	case "eoa":
-		return string(v01.AccountKindEOA)
-	case "aa", "smart_account":
-		return string(v01.AccountKindERC4337SmartAccount)
-	case "contract":
-		return string(v01.AccountKindContractAccount)
-	case "unknown":
-		return string(v01.AccountKindUnknown)
-	}
-	if lt != "" && v01.AccountKind(lt).IsValid() {
-		return lt
 	}
 	return string(v01.AccountKindUnknown)
 }

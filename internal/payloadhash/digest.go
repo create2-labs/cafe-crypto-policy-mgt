@@ -46,7 +46,6 @@ func DigestCanonicalJSON(raw []byte) (digest string, canonical map[string]any, e
 	return DigestCanonical(root)
 }
 
-
 // DigestCanonical validates the closed hashed payload, normalizes findings, and
 // returns both the digest and the canonical object (for persist write + GET).
 func DigestCanonical(root any) (digest string, canonical map[string]any, err error) {

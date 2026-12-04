@@ -296,7 +296,6 @@ func (e PolicyCompatibilityEvaluator) providerSoftFindings(inst *CryptoPolicyIns
 	return findings
 }
 
-
 func incompatibleResult(findings ...AssessmentFinding) *PolicyCompatibilityResult {
 	return &PolicyCompatibilityResult{Status: AssessmentStatusIncompatible, Findings: findings}
 }

@@ -183,7 +183,7 @@ Rules:
 
 ### W2 + Discovery fail-closed
 
-**Contract:** `POST /policies/decisions/explore`, `POST /wallet-challenges`, and `POST /policies` require `scan_id` = **latest completed** owner-scoped Discovery wallet scan for the address (**W2**). Non-latest → **422** `SCAN_NOT_LATEST`. Discovery unavailable → **503** `DISCOVERY_UNAVAILABLE`.
+**Contract:** `POST /policies/decisions/explore`, `POST /wallet-challenges`, and `POST /policies` require `scan_id` = **latest completed** owner-scoped Discovery wallet scan for the address (**W2**). Non-latest → **422** `SCAN_NOT_LATEST`. Discovery unavailable → **503** `DISCOVERY_UNAVAILABLE`. After W2, explore with a `scan_id` refuses a scan whose Discovery detail does not qualify the address as `eoa` → **422** `ADDRESS_NOT_EOA`.
 
 **Runtime (RD-P6):** shared helper `ensureOwnerScopedW2` gates explore (auth middleware), challenge, and persist. Discovery unset / timeout / 5xx → **503** `DISCOVERY_UNAVAILABLE`. Non-latest → **422** `SCAN_NOT_LATEST`. Legacy IMM-10 codes `SCAN_ID_NOT_LATEST_FOR_TARGET` / `LATEST_SCAN_NOT_COMPLETED` are no longer emitted on explore.
 
@@ -230,6 +230,7 @@ Max validity **10 minutes**. `issued_at` clock skew ≤ **30 seconds**.
 | ---- | ------------ | ---- |
 | `WALLET_CONTROL_PROOF_REQUIRED` | 403 | Missing/invalid signed auth on EOA persist |
 | `SCAN_NOT_LATEST` | 422 | `scan_id` completed but not W2 |
+| `ADDRESS_NOT_EOA` | 422 | Explore: scan detail does not qualify the address as `eoa` (checked after W2) |
 | `DISCOVERY_UNAVAILABLE` | 503 | Discovery fail-closed on W2 lookup |
 | `PAYLOAD_SHA256_MISMATCH` | 400 | Message hash ≠ recomputed payload hash |
 | `POLICY_ALREADY_EXISTS` | 409 | W1 unique active policy (retry or conflict) |
@@ -298,7 +299,7 @@ PR1 is **docs-only** and freezes the CP-PERSIST V1 contract (stateless signature
 
 The following gap is **expected** after PR7 documentation delivery. It is **not** a documentation defect; it maps to future wallet-type work (Part V).
 
-1. **Smart Account CP persist is out of scope for CP-PERSIST V1 (backend and frontend).** V1 normative persist is **EOA-only** (`wallet-challenges` → EIP-191 sign → `drafts/{draft_id}/persist`). **Backend enforcement:** when the platform draft payload carries `wallet_type` other than `eoa`, **`POST /api/cpm/v1/wallet-challenges`** and **`POST /api/cpm/v1/drafts/{draft_id}/persist`** return **422** `UNSUPPORTED_WALLET_TYPE` (*only EOA wallets are supported for CP persistence in V1* — see handlers in `internal/app/wallet_challenge_routes.go`, `internal/app/draft_persist_routes.go`). Legacy **`POST /api/cpm/v1/policies`** with Discovery-bound payloads (`selected_wallet_policy_context`) is blocked without signed authorization (**403** `WALLET_CONTROL_PROOF_REQUIRED`) for product flows; there is **no V1 Smart Account wallet-control proof** (EIP-1271, Safe, multisig, etc. — **Part V** TODO). **Explore** (`POST …/policies/decisions/explore`) and **platform draft save** (`POST …/drafts`) still accept `smart_account` scan context; only **actionable CP persist** is unavailable. **Frontend:** the SPA in **`VITE_CPM_DATA_SOURCE=api`** has no wired non-EOA persist client — see [cafe-frontend / `docs/cpm-developer.md`](../../cafe-frontend/docs/cpm-developer.md) (*Known limitation: Smart Account*).
+1. **Smart Account CP persist is out of scope for CP-PERSIST V1 (backend and frontend).** V1 normative persist is **EOA-only** (`wallet-challenges` → EIP-191 sign → `drafts/{draft_id}/persist`). Legacy **`POST /api/cpm/v1/policies`** with Discovery-bound payloads (`selected_wallet_policy_context`) is blocked without signed authorization (**403** `WALLET_CONTROL_PROOF_REQUIRED`) for product flows; there is **no V1 Smart Account wallet-control proof** (EIP-1271, Safe, multisig, etc. — **Part V** TODO). **Explore** (`POST …/policies/decisions/explore`) with a `scan_id`, and the assessment request (`POST …/policies/assessment/request`), refuse any scan whose Discovery detail does not qualify the address as `eoa` with **422** `ADDRESS_NOT_EOA`; every account type other than `eoa` is read as `unknown`. The wallet challenge and the signed persist do not check the account type yet; that refusal is planned. **Frontend:** the SPA in **`VITE_CPM_DATA_SOURCE=api`** has no wired non-EOA persist client — see [cafe-frontend / `docs/cpm-developer.md`](../../cafe-frontend/docs/cpm-developer.md) (*Known limitation: Smart Account*).
 
 **CP-PERSIST V1 is signed off independently through this document** (Part VI frozen decisions). [`workplans/WORKPLAN_API.md`](../workplans/WORKPLAN_API.md) remains a broader API workplan and may keep its global proposal status.
 
@@ -669,7 +670,6 @@ Expected error:
 | Unknown scan              | 404         | `SCAN_NOT_FOUND`          |
 | Draft and scan mismatch   | 409         | `DRAFT_SCAN_MISMATCH`     |
 | Draft and wallet mismatch | 409         | `DRAFT_WALLET_MISMATCH`   |
-| Unsupported wallet type   | 422         | `UNSUPPORTED_WALLET_TYPE` |
 
 
 For the first implementation, only `wallet_type = eoa` is supported for persistence.
@@ -690,7 +690,6 @@ For the first implementation, only `wallet_type = eoa` is supported for persiste
 | Message field mismatch (wallet)   | 409         | `WALLET_AUTHORIZATION_WALLET_MISMATCH`                                      |
 | Message field mismatch (chain)    | 409         | `WALLET_AUTHORIZATION_CHAIN_MISMATCH`                                       |
 | Message field mismatch (action)   | 409         | `WALLET_AUTHORIZATION_ACTION_MISMATCH`                                      |
-| Unsupported wallet type           | 422         | `UNSUPPORTED_WALLET_TYPE`                                                   |
 | Draft already persisted           | 409         | `DRAFT_ALREADY_PERSISTED`                                                   |
 | Draft not found                   | 404         | `DRAFT_NOT_FOUND`                                                           |
 
@@ -1074,7 +1073,6 @@ The OpenAPI contract must document:
 - error schemas
 - EOA-only limitation for the first release
 - `WALLET_CONTROL_PROOF_REQUIRED` and wallet authorization errors (§ Error semantics)
-- `UNSUPPORTED_WALLET_TYPE`
 
 The OpenAPI contract must **not** document `POST /api/cpm/v1/wallet-challenges/verify` as a V1 security requirement.
 

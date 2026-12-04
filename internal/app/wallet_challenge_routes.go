@@ -180,4 +180,3 @@ func walletAuthDomain(r *http.Request, cfg authConfig) string {
 	}
 	return "localhost"
 }
-

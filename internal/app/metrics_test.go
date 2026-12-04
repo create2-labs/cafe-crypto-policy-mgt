@@ -20,7 +20,6 @@ func TestHandlerMetricsExposesExploreCounter(t *testing.T) {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)

@@ -32,8 +32,8 @@ func TestOptionA_GoldenExplorePolicyContextReturns200(t *testing.T) {
 
 	policyContext := loadJSONFixture(t, "option_a_explore_policy_context_golden.json")
 	body := map[string]any{
-		"scan_id":           optionAScanID,
-		"policy_context":    policyContext,
+		"scan_id":          optionAScanID,
+		"policy_context":   policyContext,
 		"crypto_policy_id": validOptionACryptoPolicyID(),
 	}
 	raw, err := json.Marshal(body)

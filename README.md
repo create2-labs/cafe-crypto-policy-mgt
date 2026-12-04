@@ -48,11 +48,11 @@ Normative provider model: [ADR — Capability Provider abstraction](https://gith
 
 Wallet control proof for CP persistence (EOA) is specified in [`docs/CP_PERSIST.md`](./docs/CP_PERSIST.md). **CP-PERSIST V1 is signed off independently** through that document (Part VI frozen decisions); [`workplans/WORKPLAN_API.md`](./workplans/WORKPLAN_API.md) remains the broader API workplan.
 
-**CP-PERSIST (EOA, no drafts — ADR 2026-08-24 / RD-P1–P7):** clients **must** obtain the canonical authorization message from CPM via `POST /api/cpm/v1/wallet-challenges` (request includes hashed `payload`; CPM computes `payload_sha256` and embeds it in the message; **stores nothing**) before signing. **W2** (latest completed owner-scoped Discovery scan) is mandatory on **explore**, challenge, **and** persist — non-latest → **422** `SCAN_NOT_LATEST`; Discovery down → **503** `DISCOVERY_UNAVAILABLE`. Normative persist is **`POST /api/cpm/v1/policies`** with `signed_message` + `signature` + the same closed `payload` (`payload_sha256` server-only; client value ignored). **No public `/drafts*`** routes in OpenAPI **or** runtime (RD-P5); draft store/client/walletauth leftovers removed in **RD-P7**. Server hash lib: [`internal/payloadhash`](./internal/payloadhash/) (JCS RFC 8785 + SHA-256; shared vectors [`internal/contract/testdata/payload_sha256/`](./internal/contract/testdata/payload_sha256/)). Spec: [`docs/CP_PERSIST.md`](./docs/CP_PERSIST.md) v1.0.0. **No Redis** / `ProofStore` in this model. Session auth (JWT) and wallet signature are orthogonal.
+**CP-PERSIST (EOA, no drafts — ADR 2026-08-24 / RD-P1–P7):** clients **must** obtain the canonical authorization message from CPM via `POST /api/cpm/v1/wallet-challenges` (request includes hashed `payload`; CPM computes `payload_sha256` and embeds it in the message; **stores nothing**) before signing. **W2** (latest completed owner-scoped Discovery scan) is mandatory on **explore**, challenge, **and** persist — non-latest → **422** `SCAN_NOT_LATEST`; Discovery down → **503** `DISCOVERY_UNAVAILABLE`. After W2, **explore** with a `scan_id` and the **assessment request** refuse a scan that does not qualify the address as an `eoa` → **422** `ADDRESS_NOT_EOA`. Normative persist is **`POST /api/cpm/v1/policies`** with `signed_message` + `signature` + the same closed `payload` (`payload_sha256` server-only; client value ignored). **No public `/drafts*`** routes in OpenAPI **or** runtime (RD-P5); draft store/client/walletauth leftovers removed in **RD-P7**. Server hash lib: [`internal/payloadhash`](./internal/payloadhash/) (JCS RFC 8785 + SHA-256; shared vectors [`internal/contract/testdata/payload_sha256/`](./internal/contract/testdata/payload_sha256/)). Spec: [`docs/CP_PERSIST.md`](./docs/CP_PERSIST.md) v1.0.0. **No Redis** / `ProofStore` in this model. Session auth (JWT) and wallet signature are orthogonal.
 
 **Historical CP-PERSIST V1 (draft-based, superseded):** former normative persist was `POST /api/cpm/v1/drafts/{draft_id}/persist`. Removed from the public surface in **RD-P5**. Legacy cafe-deploy smokes T4/T6 remain red until retired.
 
-**Provider persist gate (CPM-P6):** normative body `cafe.crypto_policy.v0.2` + `accepted_provider_snapshot` (pinned refs, soft findings) — see [Capability Providers](#capability-providers-adr-2026-08-03). **Remaining runtime gap:** Smart Account / non-EOA CP persist (`UNSUPPORTED_WALLET_TYPE`).
+**Provider persist gate (CPM-P6):** normative body `cafe.crypto_policy.v0.2` + `accepted_provider_snapshot` (pinned refs, soft findings) — see [Capability Providers](#capability-providers-adr-2026-08-03).
 
 ## Capability Providers (ADR 2026-08-03)
 
@@ -156,7 +156,7 @@ Observed (policy inputs from Discovery / scanners):
 
 Subject type (v0.1): `wallet`.
 
-Account kinds: `eoa`, `erc4337_smart_account`, `delegated_eoa_7702`, `contract_account`, `unknown`.
+Account kinds: `eoa`, `unknown`.
 
 Algorithms: `secp256k1_ecrecover`, `mldsa44`, `mldsa65`, `falcon512`, or any non-empty string with prefix `hybrid_` (hybrid profiles).
 
@@ -308,7 +308,7 @@ Endpoints:
 `POST /api/cpm/v1/policies/decisions/explore` accepts:
 
 - `crypto_policy_id` (required) — catalogue Crypto Policy id
-- `policy_context` (wallet scan context: `scan_id`, `wallet_address` / `target_address`, `wallet_type`, `chain_ids`, `current_algorithm`, `current_pq_posture`, `scanned_at`, `status` — converted server-side into the evaluator’s normalized payload)
+- `policy_context` (wallet scan context: `scan_id`, `wallet_address` / `target_address`, `wallet_type`, `chain_ids`, `current_algorithm`, `current_pq_posture`, `scanned_at`, `status` — converted server-side into the evaluator’s normalized payload; a Discovery envelope carries `account_type` in its `result`)
 - optional top-level `scan_id` (`string`): when present and non-empty, AUTH-02 delegates to Discovery (`can-read`); if `policy_context.scan_id` is also set, it must match. Discovery’s `scan_id` is the id of **one persisted scan result row** (a new scan run creates a new row with a new id; stable for that row’s lifetime — see `WORKPLAN_API.md` §2.2 and Discovery `wallet_policy_context` docs).
 
 Legacy `selection_request` / couche-B fields are **rejected with HTTP 400**.

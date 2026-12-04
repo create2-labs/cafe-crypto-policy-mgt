@@ -269,7 +269,6 @@ func mustAuthHandler(t *testing.T, cfg authConfig) http.Handler {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)

@@ -110,7 +110,6 @@ func TestCPMV1OpenAPI_CP_PersistSchemasDocumented(t *testing.T) {
 		"SCAN_NOT_LATEST",
 		"DISCOVERY_UNAVAILABLE",
 		"PAYLOAD_SHA256_MISMATCH",
-		"UNSUPPORTED_WALLET_TYPE",
 	}
 	forbiddenCodes := []string{
 		"DRAFT_ALREADY_PERSISTED",
@@ -182,6 +181,28 @@ func TestCPMV1OpenAPI_PostPoliciesIsNormativeSignedPersist(t *testing.T) {
 	ref, _ := schema["$ref"].(string)
 	if !strings.HasSuffix(ref, "/PolicyPersistRequest") {
 		t.Fatalf("POST /policies body must ref PolicyPersistRequest, got %q", ref)
+	}
+}
+
+// OC-P29 (CA1.4): explore and assessment request refuse a non-eoa scan with 422 ADDRESS_NOT_EOA.
+func TestCPMV1OpenAPI_AddressNotEOA422(t *testing.T) {
+	spec := loadCPMV1OpenAPISpec(t)
+	paths := spec["paths"].(map[any]any)
+	for _, route := range []string{"/policies/decisions/explore", "/policies/assessment/request"} {
+		post := paths[route].(map[any]any)["post"].(map[any]any)
+		responses := post["responses"].(map[any]any)
+		resp, ok := responses["422"].(map[any]any)
+		if !ok {
+			t.Fatalf("POST %s must document 422", route)
+		}
+		desc, _ := resp["description"].(string)
+		if !strings.Contains(desc, "ADDRESS_NOT_EOA") {
+			t.Fatalf("POST %s 422 description must name ADDRESS_NOT_EOA", route)
+		}
+		schema := resp["content"].(map[any]any)["application/json"].(map[any]any)["schema"].(map[any]any)
+		if ref, _ := schema["$ref"].(string); !strings.HasSuffix(ref, "/ErrorResponse") {
+			t.Fatalf("POST %s 422 must ref ErrorResponse, got %q", route, ref)
+		}
 	}
 }
 

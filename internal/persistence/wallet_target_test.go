@@ -35,8 +35,8 @@ func TestWalletSubjectIDFromAddress_andNormalizeWalletSubjectID(t *testing.T) {
 	cases := map[string]string{
 		"wallet:0x742d35Cc6634C0532925a3b844Bc454e4438f44e": want,
 		"wallet:" + addr: want,
-		addr: want,
-		"tls:cluster-1": "tls:cluster-1",
+		addr:             want,
+		"tls:cluster-1":  "tls:cluster-1",
 		"wallet:not-hex": "wallet:not-hex",
 	}
 	for in, expected := range cases {

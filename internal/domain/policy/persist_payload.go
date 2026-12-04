@@ -51,10 +51,10 @@ type AcceptedProviderSnapshot struct {
 	Constraints       provider.ProfileConstraints `json:"constraints"`
 	// ChainSupportUsed is the multi-chain pin (CFB-P14): all profile chain_support
 	// entries with status ≠ planned. Non-empty array; no planned entries.
-	ChainSupportUsed  []SnapshotChainSupport      `json:"chain_support_used"`
-	References        []provider.Reference        `json:"references"`
-	AcceptedFindings  []string                    `json:"accepted_findings"`
-	AcceptedRiskNotes []string                    `json:"accepted_risk_notes,omitempty"`
+	ChainSupportUsed  []SnapshotChainSupport `json:"chain_support_used"`
+	References        []provider.Reference   `json:"references"`
+	AcceptedFindings  []string               `json:"accepted_findings"`
+	AcceptedRiskNotes []string               `json:"accepted_risk_notes,omitempty"`
 }
 
 // SnapshotChainSupport is one deployable chain entry pinned in chain_support_used[].

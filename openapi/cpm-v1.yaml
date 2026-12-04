@@ -176,12 +176,16 @@ paths:
         **`policy_context`** accepts either the flat Option A shape (`wallet_address` or **`target_address`**,
         `wallet_type`, `chain_ids`, …) or a Discovery v1 wallet scan **detail** envelope (`scan_id`, `status`,
         **`result`** with `WalletScanResult` fields as in `cafe-discovery` `openapi/discovery-v1.yaml`).
-        Discovery **`current_pq_posture`** labels `pq_ready` / `not_pq_ready` map to evaluator exports;
-        `wallet_type` **`smart_account`** maps like Option A `AA`.
+        Discovery **`current_pq_posture`** labels `pq_ready` / `not_pq_ready` map to evaluator exports.
+        The envelope's `result` is read with **`account_type`** (Discovery `WalletScanResult`); the flat
+        form keeps **`wallet_type`**. Only `eoa` maps to `eoa`; every other value maps to `unknown`.
 
         **W2 (RD-P6):** `scan_id` must be the latest completed owner-scoped Discovery wallet scan for the
         address (else **422** `SCAN_NOT_LATEST`). Discovery unavailable → **503** `DISCOVERY_UNAVAILABLE`
         (fail-closed). Same helper as `POST /wallet-challenges` and `POST /policies`.
+
+        **Eligibility:** with a `scan_id`, a scan whose Discovery detail does not qualify the address
+        as `eoa` (`contract`, `blank`, or no `account_type`) → **422** `ADDRESS_NOT_EOA`, checked after W2.
 
         Legacy **`selection_request`** / couche-B fields → **400**. Public output key is
         **`scan_compatible_providers`** with ADR couche A match (CPM-P9b): posture, wallet type,
@@ -230,11 +234,12 @@ paths:
         "422":
           description: |
             `scan_id` is not the latest completed owner-scoped wallet scan for the address
-            (`SCAN_NOT_LATEST`).
+            (`SCAN_NOT_LATEST`), or the scan does not qualify the address as an `eoa`
+            (`ADDRESS_NOT_EOA`).
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/WalletAuthorizationErrorResponse"
+                $ref: "#/components/schemas/ErrorResponse"
         "503":
           $ref: "#/components/responses/DiscoveryUnavailable"
 
@@ -257,6 +262,7 @@ paths:
         | Legacy `selection_request` / couche-B fields | **400** |
         | Invalid `scan_id` / missing `crypto_policy_id` | **400** |
         | Authz deny / unknown scan / TLS scan / missing `result` | **404** |
+        | Scan does not qualify the address as an `eoa` (`ADDRESS_NOT_EOA`) | **422** |
         | Discovery authz or detail unavailable | **503** |
         | Accepted for async processing | **202** |
       operationId: postPoliciesAssessmentRequest
@@ -279,6 +285,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Scan not found or not eligible (owner-scoped wallet scan only).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: The scan does not qualify the address as an `eoa` (`ADDRESS_NOT_EOA`).
           content:
             application/json:
               schema:
@@ -461,8 +473,7 @@ paths:
           $ref: "#/components/responses/WalletAuthorizationExpired"
         "422":
           description: |
-            Non-EOA wallet (`UNSUPPORTED_WALLET_TYPE`) or `scan_id` not latest completed
-            (`SCAN_NOT_LATEST`).
+            `scan_id` not latest completed (`SCAN_NOT_LATEST`).
           content:
             application/json:
               schema:
@@ -585,8 +596,6 @@ paths:
         address (else **422** `SCAN_NOT_LATEST`). Discovery unavailable → **503**
         `DISCOVERY_UNAVAILABLE` (fail-closed).
 
-        **EOA-only** (`UNSUPPORTED_WALLET_TYPE` otherwise).
-
         Signature verification happens at **`POST /policies`**, not here.
         **`POST /wallet-challenges/verify` is not part of the security path.**
       operationId: postWalletChallenges
@@ -658,8 +667,7 @@ paths:
           $ref: "#/components/responses/WalletChallengeNotFound"
         "422":
           description: |
-            Non-EOA wallet (`UNSUPPORTED_WALLET_TYPE`) or `scan_id` not latest completed
-            (`SCAN_NOT_LATEST`).
+            `scan_id` not latest completed (`SCAN_NOT_LATEST`).
           content:
             application/json:
               schema:
@@ -729,12 +737,6 @@ components:
             $ref: "#/components/schemas/WalletAuthorizationErrorResponse"
     WalletAuthorizationExpired:
       description: Signed message past `expires_at` (`WALLET_AUTHORIZATION_EXPIRED`).
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/WalletAuthorizationErrorResponse"
-    UnsupportedWalletType:
-      description: Non-EOA wallet type for persistence (`UNSUPPORTED_WALLET_TYPE`).
       content:
         application/json:
           schema:
@@ -1334,7 +1336,6 @@ components:
         - SCAN_NOT_FOUND
         - SCAN_NOT_LATEST
         - DISCOVERY_UNAVAILABLE
-        - UNSUPPORTED_WALLET_TYPE
         - WALLET_CONTROL_PROOF_REQUIRED
         - INVALID_WALLET_SIGNATURE
         - WALLET_SIGNATURE_ADDRESS_MISMATCH

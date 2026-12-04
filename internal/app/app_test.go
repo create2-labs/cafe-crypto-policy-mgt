@@ -23,7 +23,6 @@ func TestHandlerHealthz(t *testing.T) {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -61,7 +60,6 @@ func TestHandlerHealthPathNotRegistered(t *testing.T) {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -96,7 +94,6 @@ func TestHandlerRequiresAuthForBusinessRoutes(t *testing.T) {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -135,7 +132,6 @@ func TestHandlerRejectsMalformedBearerHeader(t *testing.T) {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -168,7 +164,6 @@ func TestHandlerAcceptsValidBearerToken(t *testing.T) {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -209,7 +204,6 @@ func TestHandlerRejectsExpiredDiscoveryToken(t *testing.T) {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -250,7 +244,6 @@ func TestHandlerRejectsDiscoveryDeniedToken(t *testing.T) {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -299,7 +292,6 @@ func TestHandlerReturns503OnValidationTimeout(t *testing.T) {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -343,7 +335,6 @@ func TestHandlerReturns503OnValidation5xx(t *testing.T) {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -384,7 +375,6 @@ func TestHandlerRejectsValidationSuccessButMissingUserID(t *testing.T) {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -428,7 +418,6 @@ func TestHandlerPropagatesRequestIDToDiscoveryValidation(t *testing.T) {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -478,7 +467,6 @@ func TestHandlerFailsClosedWhenScanIDPresentButAuthzNotConfigured(t *testing.T) 
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -524,7 +512,6 @@ func TestHandlerContinuesWhenAuthzNotConfiguredAndNoScanID(t *testing.T) {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -607,7 +594,6 @@ func assertTokenRejected(t *testing.T, algorithms []string, expectedStatus int) 
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)

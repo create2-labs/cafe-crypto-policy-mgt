@@ -132,7 +132,6 @@ func EvaluateHardCompatibility(obs HardObservation, req HardSelectionRequest, pr
 	return findings
 }
 
-
 // HardObservation is the subset of wallet observation needed for ADR §7 hard checks.
 type HardObservation struct {
 	AccountKind string // wire account_kind, e.g. "eoa"

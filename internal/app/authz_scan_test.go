@@ -238,7 +238,7 @@ func TestWithAuthentication_RDP6_W2AllowsLatestCompletedEvenIfNewestRowFailed(t 
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/discovery/v1/wallets/scans/"):
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"scan_id":"` + latestScanID + `","status":"completed","result":{"target_address":"0xabc"}}`))
+			_, _ = w.Write([]byte(`{"scan_id":"` + latestScanID + `","status":"completed","result":{"target_address":"0xabc","account_type":"eoa"}}`))
 		case r.URL.Path == "/discovery/v1/wallets/scans" && r.URL.Query().Get("latest") == "true":
 			// Newest row may be failed/pending; W2 only requires latest completed.
 			w.WriteHeader(http.StatusOK)
@@ -491,5 +491,70 @@ func TestWithAuthentication_IMM10_PersistRejectsTLSScanIDAsNotFound(t *testing.T
 	handler.ServeHTTP(res, req)
 	if res.Code != http.StatusNotFound || !strings.Contains(res.Body.String(), `"error":"not_found"`) {
 		t.Fatalf("want 404 not_found, got %d body=%s", res.Code, res.Body.String())
+	}
+}
+
+// exploreWithScanDetail runs an explore bound to a scan through withAuthentication; the Discovery stub serves
+// the given result JSON and latestID as the latest completed scan.
+func exploreWithScanDetail(t *testing.T, resultJSON, latestID string) (*httptest.ResponseRecorder, bool) {
+	t.Helper()
+	const scanID = "705c9704-9428-45e0-882d-fae4cb9d2a0b"
+	ok := func(body string) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }))
+	}
+	introspect, authzServer := ok(`{"accepted":true}`), ok(`{"allowed":true}`)
+	discovery := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/discovery/v1/wallets/scans/") {
+			_, _ = w.Write([]byte(`{"scan_id":"` + scanID + `","status":"completed","result":` + resultJSON + `}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"items":[{"scan_id":"` + latestID + `","status":"completed"}],"total":1,"limit":1,"offset":0}`))
+	}))
+	t.Cleanup(func() { introspect.Close(); authzServer.Close(); discovery.Close() })
+	called := false
+	handler, err := withAuthentication(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusOK)
+	}), authConfig{
+		Required: true, SessionValidationURL: introspect.URL, SessionValidationTimeoutSec: 1,
+		ScanAuthorizationURL: authzServer.URL, ScanAuthorizationTimeoutSec: 1,
+		DiscoveryHTTPBaseURL: discovery.URL, DiscoveryHTTPTimeoutSec: 1, ClockSkewSec: 30,
+	})
+	if err != nil {
+		t.Fatalf("withAuthentication: %v", err)
+	}
+	token, err := makeTokenEnvelope(map[string]any{"user_id": "u1", "email": "u@example.com", "exp": time.Now().Add(time.Hour).Unix()}, []string{"EdDSA", "ML-DSA-65"})
+	if err != nil {
+		t.Fatalf("make token: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, cpmroutes.PoliciesDecisionsExplore, strings.NewReader(`{"scan_id":"`+scanID+`","policy_context":{"wallet_address":"0xabc","wallet_type":"eoa","chain_ids":[1]}}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	return res, called
+}
+
+// CA1.4: explore bound to a non-eoa scan is refused with 422 ADDRESS_NOT_EOA; next is not called (§7.1 rule 3).
+func TestWithAuthentication_ExploreRefusesNonEOAScan(t *testing.T) {
+	for name, result := range map[string]string{
+		"contract": `{"target_address":"0xabc","account_type":"contract"}`,
+		"blank":    `{"target_address":"0xabc","account_type":"blank"}`,
+		"absent":   `{"target_address":"0xabc"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, called := exploreWithScanDetail(t, result, "705c9704-9428-45e0-882d-fae4cb9d2a0b")
+			assertAddressNotEOA(t, res.Code, res.Body.Bytes())
+			if called {
+				t.Fatalf("explore handler called for a non-eoa scan")
+			}
+		})
+	}
+}
+
+// CA1.4: W2 is checked before eligibility; a stale contract scan gets SCAN_NOT_LATEST (§7.1 rule 3, OP-7.3 (a)).
+func TestWithAuthentication_ExploreW2BeforeEligibility(t *testing.T) {
+	res, called := exploreWithScanDetail(t, `{"target_address":"0xabc","account_type":"contract"}`, "11111111-1111-4111-8111-111111111111")
+	if res.Code != http.StatusUnprocessableEntity || !strings.Contains(res.Body.String(), "SCAN_NOT_LATEST") || called {
+		t.Fatalf("want 422 SCAN_NOT_LATEST, got %d body=%s called=%v", res.Code, res.Body.String(), called)
 	}
 }

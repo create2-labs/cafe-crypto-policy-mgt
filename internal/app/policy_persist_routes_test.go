@@ -121,13 +121,13 @@ func buildSignedPolicyPersistBody(t *testing.T, payloadJSON []byte, digest strin
 		t.Fatal(err)
 	}
 	body, err := json.Marshal(map[string]any{
-		"wallet_address":  policyPersistTestWallet,
-		"chain_id":        1,
-		"scan_id":         policyPersistTestScanID,
-		"payload":         payload,
-		"payload_sha256":  "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef", // ignored
-		"signed_message":  message,
-		"signature":       sig,
+		"wallet_address": policyPersistTestWallet,
+		"chain_id":       1,
+		"scan_id":        policyPersistTestScanID,
+		"payload":        payload,
+		"payload_sha256": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef", // ignored
+		"signed_message": message,
+		"signature":      sig,
 	})
 	if err != nil {
 		t.Fatal(err)

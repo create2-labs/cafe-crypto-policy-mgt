@@ -53,7 +53,6 @@ func newAuthedTestHandlerWithScanAuthz(t *testing.T) http.Handler {
 		ProviderManifestPaths: []string{
 			filepath.Join("..", "domain", "provider", "testdata", "provider_manifest_nicetry_v0_1.json"),
 		},
-
 	})
 	if err != nil {
 		t.Fatalf("LoadReadStore: %v", err)
@@ -83,8 +82,8 @@ func TestOptionAContract_assessmentPolicyContextForbiddenReturns400(t *testing.T
 	h := newAssessmentTestHandler(t, assessmentHarness{})
 	tok := mustAssessmentToken(t)
 	body := map[string]any{
-		"scan_id":           optionAContractScanID,
-		"policy_context":    map[string]any{"wallet_address": "0x1"},
+		"scan_id":          optionAContractScanID,
+		"policy_context":   map[string]any{"wallet_address": "0x1"},
 		"crypto_policy_id": "cpm_pq_account_validation_v1",
 	}
 	raw, err := json.Marshal(body)

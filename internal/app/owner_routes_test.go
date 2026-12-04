@@ -137,4 +137,3 @@ func TestDELETEPolicy204And404(t *testing.T) {
 		t.Fatalf("delete missing as other user: expected 404, got %d", do.Code)
 	}
 }
-
