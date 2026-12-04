@@ -246,3 +246,17 @@ func contains(ss []string, want string) bool {
 	}
 	return false
 }
+
+// §7.4: the five body-reading POST operations document a 413 that refers to PayloadTooLarge.
+func TestCPMV1OpenAPI_PostOperationsDocumentPayloadTooLarge(t *testing.T) {
+	spec := loadCPMV1OpenAPISpec(t)
+	paths := spec["paths"].(map[any]any)
+	for _, route := range []string{"/policies/decisions/explore", "/policies/assessment/request", "/policies", "/accepted-provider-snapshots", "/wallet-challenges"} {
+		responses := paths[route].(map[any]any)["post"].(map[any]any)["responses"].(map[any]any)
+		resp, _ := responses["413"].(map[any]any)
+		got, _ := resp["$ref"].(string)
+		if got != "#/components/responses/PayloadTooLarge" {
+			t.Fatalf("POST %s: 413 must refer to PayloadTooLarge, got %q", route, got)
+		}
+	}
+}

@@ -231,6 +231,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "422":
           description: |
             `scan_id` is not the latest completed owner-scoped wallet scan for the address
@@ -289,6 +291,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "422":
           description: The scan does not qualify the address as an `eoa` (`ADDRESS_NOT_EOA`).
           content:
@@ -471,6 +475,8 @@ paths:
           $ref: "#/components/responses/PolicyPersistConflict"
         "410":
           $ref: "#/components/responses/WalletAuthorizationExpired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "422":
           description: |
             `scan_id` not latest completed (`SCAN_NOT_LATEST`), or the scan does not
@@ -567,6 +573,8 @@ paths:
                   error: {type: string}
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "422":
           description: |
             Profile/provider incompatible with the CP or registry
@@ -666,6 +674,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/WalletChallengeNotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "422":
           description: |
             `scan_id` not latest completed (`SCAN_NOT_LATEST`), or the scan does not
@@ -743,6 +753,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/WalletAuthorizationErrorResponse"
+    PayloadTooLarge:
+      description: The request body exceeds the CPM limit (`REQUEST_BODY_TOO_LARGE`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/StructuredErrorResponse"
     DiscoveryUnavailable:
       description: |
         Discovery lookup required for W2 failed (fail-closed) — `DISCOVERY_UNAVAILABLE` on

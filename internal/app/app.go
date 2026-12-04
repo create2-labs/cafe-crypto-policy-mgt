@@ -104,5 +104,5 @@ func handlerWithOwnerStore(serviceName string, store *api.ReadStore, ownerStore 
 	if err != nil {
 		return nil, fmt.Errorf("wire auth middleware: %w", err)
 	}
-	return protected, nil
+	return withRequestBodyLimit(protected, obs), nil
 }
