@@ -473,7 +473,8 @@ paths:
           $ref: "#/components/responses/WalletAuthorizationExpired"
         "422":
           description: |
-            `scan_id` not latest completed (`SCAN_NOT_LATEST`).
+            `scan_id` not latest completed (`SCAN_NOT_LATEST`), or the scan does not
+            qualify the address as an `eoa` (`ADDRESS_NOT_EOA`).
           content:
             application/json:
               schema:
@@ -667,7 +668,8 @@ paths:
           $ref: "#/components/responses/WalletChallengeNotFound"
         "422":
           description: |
-            `scan_id` not latest completed (`SCAN_NOT_LATEST`).
+            `scan_id` not latest completed (`SCAN_NOT_LATEST`), or the scan does not
+            qualify the address as an `eoa` (`ADDRESS_NOT_EOA`).
           content:
             application/json:
               schema:
@@ -1335,6 +1337,7 @@ components:
         - CHAIN_ID_REQUIRED
         - SCAN_NOT_FOUND
         - SCAN_NOT_LATEST
+        - ADDRESS_NOT_EOA
         - DISCOVERY_UNAVAILABLE
         - WALLET_CONTROL_PROOF_REQUIRED
         - INVALID_WALLET_SIGNATURE

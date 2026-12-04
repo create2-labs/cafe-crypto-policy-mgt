@@ -2,8 +2,11 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
+
+	"github.com/create2-labs/cafe-crypto-policy-mgt/internal/api"
 )
 
 const (
@@ -65,4 +68,38 @@ func ensureOwnerScopedW2(ctx context.Context, r *http.Request, cfg authConfig, r
 		}
 	}
 	return nil
+}
+
+// ensureScanAddressEOA requires the Discovery detail of scanID to qualify the
+// address as an eoa (design §7.2, OC-P29b). Like ensureOwnerScopedW2 it is
+// fail-closed: a transport error, a status other than 200, or an unreadable
+// detail gives DISCOVERY_UNAVAILABLE.
+func ensureScanAddressEOA(ctx context.Context, r *http.Request, cfg authConfig, requestID, scanID string) *w2GateError {
+	authz := ""
+	if r != nil {
+		authz = r.Header.Get("Authorization")
+	}
+	detail, status, err := fetchDiscoveryWalletScanDetail(ctx, cfg, authz, requestID, scanID)
+	if err != nil || status != http.StatusOK {
+		return discoveryUnavailableGateError()
+	}
+	if eoaErr := api.EnsureWalletScanDetailEOA(detail); eoaErr != nil {
+		if errors.Is(eoaErr, api.ErrWalletScanDetailNotEOA) {
+			return &w2GateError{
+				code:    errCodeAddressNotEOA,
+				message: errMsgAddressNotEOA,
+				status:  http.StatusUnprocessableEntity,
+			}
+		}
+		return discoveryUnavailableGateError()
+	}
+	return nil
+}
+
+func discoveryUnavailableGateError() *w2GateError {
+	return &w2GateError{
+		code:    walletAuthCodeDiscoveryUnavailable,
+		message: "discovery is unavailable",
+		status:  http.StatusServiceUnavailable,
+	}
 }

@@ -34,6 +34,13 @@ func newPolicyPersistTestHandler(t *testing.T) http.Handler {
 
 func newPolicyPersistTestHandlerWithDiscovery(t *testing.T, latestScanID string, discoveryUp bool) http.Handler {
 	t.Helper()
+	return newPolicyPersistTestHandlerWithDetail(t, latestScanID, discoveryUp, "eoa", http.StatusOK)
+}
+
+// newPolicyPersistTestHandlerWithDetail also serves GET /discovery/v1/wallets/scans/{scan_id}
+// with the account_type chosen by the test (design §7.2); detailStatus other than 200 mocks a failing detail read.
+func newPolicyPersistTestHandlerWithDetail(t *testing.T, latestScanID string, discoveryUp bool, accountType string, detailStatus int) http.Handler {
+	t.Helper()
 	introspect := newDiscoveryValidationServer(t, discoveryValidationTestConfig{status: http.StatusOK})
 	t.Cleanup(introspect.Close)
 	scanAuthz := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -49,6 +56,15 @@ func newPolicyPersistTestHandlerWithDiscovery(t *testing.T, latestScanID string,
 		if r.URL.Path == "/discovery/v1/wallets/scans" && r.URL.Query().Get("latest") == "true" {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"items":[{"scan_id":"` + latestScanID + `","status":"completed"}],"total":1,"limit":1,"offset":0}`))
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/discovery/v1/wallets/scans/") {
+			if detailStatus != http.StatusOK {
+				w.WriteHeader(detailStatus)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"scan_id":"` + latestScanID + `","status":"completed","result":{"account_type":"` + accountType + `"}}`))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
@@ -374,4 +390,47 @@ func TestPolicyPersist_gateAfterSignatureNoInsert(t *testing.T) {
 		t.Fatalf("want 400, got %d body=%s", rec.Code, rec.Body.String())
 	}
 	assertAuthErrorPayload(t, rec, persistCodeProviderRefsUnpinned)
+}
+
+// Design §7.2 and plan N2: the signed persist refuses a scan that is not an eoa, before the signature check and the store write.
+func TestPolicyPersist_AddressNotEOA(t *testing.T) {
+	for _, accountType := range []string{"contract", "blank"} {
+		t.Run(accountType, func(t *testing.T) {
+			h := newPolicyPersistTestHandlerWithDetail(t, policyPersistTestScanID, true, accountType, http.StatusOK)
+			token := mustToken(t, "policy-persist-not-eoa-"+accountType)
+			payloadJSON, digest := policyPersistHashedPayload(t)
+			now := time.Now().UTC().Truncate(time.Second)
+			body := buildSignedPolicyPersistBody(t, payloadJSON, digest, now, now.Add(walletauth.MaxValidityWindow))
+			req := httptest.NewRequest(http.MethodPost, cpmroutes.Policies, strings.NewReader(body))
+			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("want 422, got %d body=%s", rec.Code, rec.Body.String())
+			}
+			assertAuthErrorPayload(t, rec, errCodeAddressNotEOA)
+			if strings.Contains(rec.Body.String(), "policy_id") {
+				t.Fatalf("refused persist must not return a policy: %s", rec.Body.String())
+			}
+		})
+	}
+}
+
+// Design §7.2: a failing detail read is fail-closed, 503 DISCOVERY_UNAVAILABLE.
+func TestPolicyPersist_ScanDetailUnavailable503(t *testing.T) {
+	h := newPolicyPersistTestHandlerWithDetail(t, policyPersistTestScanID, true, "eoa", http.StatusServiceUnavailable)
+	token := mustToken(t, "policy-persist-detail-down")
+	payloadJSON, digest := policyPersistHashedPayload(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	body := buildSignedPolicyPersistBody(t, payloadJSON, digest, now, now.Add(walletauth.MaxValidityWindow))
+	req := httptest.NewRequest(http.MethodPost, cpmroutes.Policies, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("want 503, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	assertAuthErrorPayload(t, rec, walletAuthCodeDiscoveryUnavailable)
 }
