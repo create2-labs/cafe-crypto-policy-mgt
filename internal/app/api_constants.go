@@ -29,6 +29,8 @@ const (
 
 	authReasonPrincipalMissing             = "principal_missing"
 	authReasonScanIDKeyNotExact            = "scan_id_key_not_exact"
+	authReasonScanIDKeyRepeated            = "scan_id_key_repeated"
+	authReasonPolicyContextKeyRepeated     = "policy_context_key_repeated"
 	authReasonScanPayloadNotJSONObject     = "scan_payload_not_json_object"
 	authReasonScanIDMalformed              = "scan_id_malformed"
 	authReasonScanAuthBuildFailed          = "scan_authorization_request_build_failed"
@@ -43,6 +45,7 @@ const (
 	errMsgScanIDMalformed = "scan_id is malformed"
 
 	jsonFieldScanID           = "scan_id"
+	jsonFieldPolicyContext    = "policy_context"
 	jsonFieldCryptoPolicyID   = "crypto_policy_id"
 	jsonFieldSelectionRequest = "selection_request"
 
