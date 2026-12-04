@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/create2-labs/cafe-crypto-policy-mgt/internal/authz"
 	"github.com/create2-labs/cafe-crypto-policy-mgt/internal/cpmroutes"
@@ -34,6 +35,22 @@ type extractScanIDsCase struct {
 	body    string
 	want    []string
 	wantErr bool
+	// wantCode and wantReason are checked when set (§7.3).
+	wantCode   string
+	wantReason string
+}
+
+// foldedScanIDKey returns "scan_id" with its first letter replaced by a non-ASCII rune
+// whose Unicode simple fold is that letter.
+func foldedScanIDKey(t *testing.T) string {
+	t.Helper()
+	for r := unicode.SimpleFold('s'); r != 's'; r = unicode.SimpleFold(r) {
+		if r > unicode.MaxASCII {
+			return string(r) + "can_id"
+		}
+	}
+	t.Fatal("no non-ASCII fold of s")
+	return ""
 }
 
 func TestExtractScanIDsForAuthorizationVariants(t *testing.T) {
@@ -43,6 +60,22 @@ func TestExtractScanIDsForAuthorizationVariants(t *testing.T) {
 		{name: "empty string scan_id ignored", body: `{"scan_id":"","id":"pol-1","payload":{}}`, want: nil},
 		{name: "mismatch top vs policy_context scan_id", body: `{"scan_id":"scan-a","policy_context":{"scan_id":"scan-b"}}`, wantErr: true},
 		{name: "malformed scan_id type", body: `{"scan_id":42}`, wantErr: true},
+		// §7.3 rule 2
+		{name: "folded key alone", body: `{"Scan_Id":"scan-1"}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "scan_id_key_not_exact"},
+		{name: "exact and folded key", body: `{"scan_id":"scan-1","SCAN_ID":"scan-2"}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "scan_id_key_not_exact"},
+		{name: "folded key in policy_context", body: `{"policy_context":{"Scan_ID":"scan-1"}}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "scan_id_key_not_exact"},
+		{name: "non-ASCII folded key", body: `{"` + foldedScanIDKey(t) + `":"scan-1"}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "scan_id_key_not_exact"},
+		{name: "escaped folded key", body: `{"\u0053can_id":"scan-1"}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "scan_id_key_not_exact"},
+		// §7.3 rule 1
+		{name: "two JSON objects", body: `{"scan_id":"a"}{"scan_id":"b"}`, wantErr: true, wantCode: "AUTHZ_SCAN_PAYLOAD_READ_FAILED", wantReason: "scan_payload_not_json_object"},
+		{name: "JSON array", body: `[{"scan_id":"a"}]`, wantErr: true, wantCode: "AUTHZ_SCAN_PAYLOAD_READ_FAILED", wantReason: "scan_payload_not_json_object"},
+		{name: "whitespace only body", body: " \n\t", wantErr: true, wantCode: "AUTHZ_SCAN_PAYLOAD_READ_FAILED", wantReason: "scan_payload_not_json_object"},
+		// accepted
+		{name: "repeated exact key keeps last", body: `{"scan_id":"scan-1","scan_id":"scan-2"}`, want: []string{"scan-2"}},
+		{name: "scanid is no binding", body: `{"scanid":"x"}`, want: nil},
+		{name: "scan-id is no binding", body: `{"scan-id":"x"}`, want: nil},
+		{name: "null body no binding", body: `null`, want: nil},
+		{name: "empty body no binding", body: ``, want: nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -58,6 +91,12 @@ func assertExtractScanIDsForAuthorization(t *testing.T, tc extractScanIDsCase) {
 	if tc.wantErr {
 		if authErr.Code == "" || status != http.StatusBadRequest {
 			t.Fatalf("expected 400 with error, got code=%q status=%d ids=%#v", authErr.Code, status, scanIDs)
+		}
+		if tc.wantCode != "" && authErr.Code != tc.wantCode {
+			t.Fatalf("expected code %q, got %q", tc.wantCode, authErr.Code)
+		}
+		if tc.wantReason != "" && authErr.Details["reason"] != tc.wantReason {
+			t.Fatalf("expected reason %q, got %#v", tc.wantReason, authErr.Details["reason"])
 		}
 		return
 	}
@@ -557,4 +596,93 @@ func TestWithAuthentication_ExploreW2BeforeEligibility(t *testing.T) {
 	if res.Code != http.StatusUnprocessableEntity || !strings.Contains(res.Body.String(), "SCAN_NOT_LATEST") || called {
 		t.Fatalf("want 422 SCAN_NOT_LATEST, got %d body=%s called=%v", res.Code, res.Body.String(), called)
 	}
+}
+
+// §7.3: the key rule matches what encoding/json does for the handlers' struct fields.
+func TestScanIDKeyMatchingFollowsEncodingJSON(t *testing.T) {
+	keys := []string{"scan_id", "SCAN_ID", "Scan_Id", foldedScanIDKey(t), "scanid", "scan-id", "scan_id "}
+	for _, key := range keys {
+		t.Run(key, func(t *testing.T) {
+			body, err := json.Marshal(map[string]string{key: "x"})
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			var wc walletChallengeRequest
+			var pp policyPersistRequest
+			if err := json.Unmarshal(body, &wc); err != nil {
+				t.Fatalf("wallet challenge decode: %v", err)
+			}
+			if err := json.Unmarshal(body, &pp); err != nil {
+				t.Fatalf("policy persist decode: %v", err)
+			}
+			want := key == "scan_id" || hasNonExactScanIDKey(map[string]any{key: "x"})
+			if got := wc.ScanID == "x"; got != want {
+				t.Fatalf("walletChallengeRequest bound=%v, want %v", got, want)
+			}
+			if got := pp.ScanID == "x"; got != want {
+				t.Fatalf("policyPersistRequest bound=%v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// §7.3 rules 1 and 2: an ambiguous body is refused before the handler and before scan authorization.
+func TestWithAuthentication_AmbiguousScanBindingRefused(t *testing.T) {
+	routes := []string{cpmroutes.PoliciesDecisionsExplore, cpmroutes.WalletChallenges, cpmroutes.Policies, cpmroutes.AcceptedProviderSnapshots}
+	bodies := []struct{ name, body, code, reason string }{
+		{"folded key alone", `{"Scan_Id":"scan-1"}`, "AUTHZ_SCAN_ID_MALFORMED", "scan_id_key_not_exact"},
+		{"exact and folded key", `{"scan_id":"scan-1","SCAN_ID":"scan-2"}`, "AUTHZ_SCAN_ID_MALFORMED", "scan_id_key_not_exact"},
+		{"two JSON objects", `{"scan_id":"scan-1"}{"scan_id":"scan-2"}`, "AUTHZ_SCAN_PAYLOAD_READ_FAILED", "scan_payload_not_json_object"},
+	}
+	for _, route := range routes {
+		for _, b := range bodies {
+			t.Run(route+"/"+b.name, func(t *testing.T) {
+				res, nextCalled, authzCalls := postAmbiguousScanBody(t, route, b.body)
+				if res.Code != http.StatusBadRequest {
+					t.Fatalf("expected 400, got %d body=%s", res.Code, res.Body.String())
+				}
+				var env authz.APIError
+				if err := json.Unmarshal(res.Body.Bytes(), &env); err != nil {
+					t.Fatalf("decode envelope: %v", err)
+				}
+				if env.Code != b.code || env.Details["reason"] != b.reason {
+					t.Fatalf("expected %s/%s, got %s/%v", b.code, b.reason, env.Code, env.Details["reason"])
+				}
+				if nextCalled || authzCalls != 0 {
+					t.Fatalf("next called=%v, scan authorization calls=%d", nextCalled, authzCalls)
+				}
+			})
+		}
+	}
+}
+
+func postAmbiguousScanBody(t *testing.T, route, body string) (*httptest.ResponseRecorder, bool, int32) {
+	t.Helper()
+	var authzCalls atomic.Int32
+	introspect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"accepted":true}`)) }))
+	authzServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		authzCalls.Add(1)
+		_, _ = w.Write([]byte(`{"allowed":true}`))
+	}))
+	t.Cleanup(func() { introspect.Close(); authzServer.Close() })
+	nextCalled := false
+	handler, err := withAuthentication(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		nextCalled = true
+		w.WriteHeader(http.StatusOK)
+	}), authConfig{
+		Required: true, SessionValidationURL: introspect.URL, SessionValidationTimeoutSec: 1,
+		ScanAuthorizationURL: authzServer.URL, ScanAuthorizationTimeoutSec: 1, ClockSkewSec: 30,
+	})
+	if err != nil {
+		t.Fatalf("withAuthentication: %v", err)
+	}
+	token, err := makeTokenEnvelope(map[string]any{"user_id": "u1", "email": "u@example.com", "exp": time.Now().Add(time.Hour).Unix()}, []string{"EdDSA", "ML-DSA-65"})
+	if err != nil {
+		t.Fatalf("make token: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, route, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	return res, nextCalled, authzCalls.Load()
 }
