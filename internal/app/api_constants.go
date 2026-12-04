@@ -22,6 +22,12 @@ const (
 	errCodePersistenceUnavailable = "PERSISTENCE_UNAVAILABLE"
 	errCodeAddressNotEOA          = "ADDRESS_NOT_EOA"
 
+	errCodeRequestBodyTooLarge   = "REQUEST_BODY_TOO_LARGE"
+	errCodeRequestBodyUnreadable = "REQUEST_BODY_UNREADABLE"
+
+	errMsgRequestBodyTooLarge   = "request body is too large"
+	errMsgRequestBodyUnreadable = "request body could not be read"
+
 	errMsgAddressNotEOA = "the scan does not qualify the address as an eoa; only an eoa is eligible"
 
 	authOutcomeDenied      = "denied"
