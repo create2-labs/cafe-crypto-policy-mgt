@@ -71,7 +71,19 @@ func TestExtractScanIDsForAuthorizationVariants(t *testing.T) {
 		{name: "JSON array", body: `[{"scan_id":"a"}]`, wantErr: true, wantCode: "AUTHZ_SCAN_PAYLOAD_READ_FAILED", wantReason: "scan_payload_not_json_object"},
 		{name: "whitespace only body", body: " \n\t", wantErr: true, wantCode: "AUTHZ_SCAN_PAYLOAD_READ_FAILED", wantReason: "scan_payload_not_json_object"},
 		// accepted
-		{name: "repeated exact key keeps last", body: `{"scan_id":"scan-1","scan_id":"scan-2"}`, want: []string{"scan-2"}},
+		// Design change (§7.3 rule 3): a repeated exact scan_id is refused; it no longer keeps the last value.
+		{name: "folded and repeated: folded reason wins", body: `{"Scan_Id":"scan-3","scan_id":"scan-1","scan_id":"scan-2"}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "scan_id_key_not_exact"},
+		{name: "repeated scan_id two values", body: `{"scan_id":"scan-1","scan_id":"scan-2"}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "scan_id_key_repeated"},
+		{name: "repeated scan_id same value", body: `{"scan_id":"scan-1","scan_id":"scan-1"}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "scan_id_key_repeated"},
+		{name: "repeated scan_id value then null", body: `{"scan_id":"victim-scan","scan_id":null}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "scan_id_key_repeated"},
+		{name: "repeated scan_id null then value", body: `{"scan_id":null,"scan_id":"scan-1"}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "scan_id_key_repeated"},
+		{name: "repeated scan_id escaped second key", body: `{"scan_id":"scan-1","scan\u005fid":null}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "scan_id_key_repeated"},
+		{name: "repeated scan_id in policy_context", body: `{"policy_context":{"scan_id":"victim-scan","scan_id":null}}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "scan_id_key_repeated"},
+		{name: "repeated policy_context object then object", body: `{"policy_context":{"scan_id":"victim-scan"},"policy_context":{"wallet_type":"eoa"}}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "policy_context_key_repeated"},
+		{name: "repeated policy_context object then null", body: `{"policy_context":{"scan_id":"victim-scan"},"policy_context":null}`, wantErr: true, wantCode: "AUTHZ_SCAN_ID_MALFORMED", wantReason: "policy_context_key_repeated"},
+		{name: "one scan_id at each level", body: `{"scan_id":"scan-1","policy_context":{"scan_id":"scan-1"}}`, want: []string{"scan-1"}},
+		{name: "repetition inside payload is not checked", body: `{"payload":{"scan_id":"a","scan_id":"b"}}`, want: nil},
+		{name: "lone null scan_id no binding", body: `{"scan_id":null}`, want: nil},
 		{name: "scanid is no binding", body: `{"scanid":"x"}`, want: nil},
 		{name: "scan-id is no binding", body: `{"scan-id":"x"}`, want: nil},
 		{name: "null body no binding", body: `null`, want: nil},
@@ -615,7 +627,7 @@ func TestScanIDKeyMatchingFollowsEncodingJSON(t *testing.T) {
 			if err := json.Unmarshal(body, &pp); err != nil {
 				t.Fatalf("policy persist decode: %v", err)
 			}
-			want := key == "scan_id" || hasNonExactScanIDKey(map[string]any{key: "x"})
+			want := key == "scan_id" || isFoldedScanIDKey(key)
 			if got := wc.ScanID == "x"; got != want {
 				t.Fatalf("walletChallengeRequest bound=%v, want %v", got, want)
 			}
@@ -633,6 +645,8 @@ func TestWithAuthentication_AmbiguousScanBindingRefused(t *testing.T) {
 		{"folded key alone", `{"Scan_Id":"scan-1"}`, "AUTHZ_SCAN_ID_MALFORMED", "scan_id_key_not_exact"},
 		{"exact and folded key", `{"scan_id":"scan-1","SCAN_ID":"scan-2"}`, "AUTHZ_SCAN_ID_MALFORMED", "scan_id_key_not_exact"},
 		{"two JSON objects", `{"scan_id":"scan-1"}{"scan_id":"scan-2"}`, "AUTHZ_SCAN_PAYLOAD_READ_FAILED", "scan_payload_not_json_object"},
+		{"repeated scan_id with null", `{"scan_id":"victim-scan","scan_id":null}`, "AUTHZ_SCAN_ID_MALFORMED", "scan_id_key_repeated"},
+		{"repeated scan_id in policy_context", `{"policy_context":{"scan_id":"victim-scan","scan_id":null}}`, "AUTHZ_SCAN_ID_MALFORMED", "scan_id_key_repeated"},
 	}
 	for _, route := range routes {
 		for _, b := range bodies {

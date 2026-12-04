@@ -628,12 +628,20 @@ func extractScanIDsForAuthorization(r *http.Request) ([]string, authz.APIError, 
 			Details: map[string]any{jsonKeyReason: authReasonScanPayloadNotJSONObject},
 		}, http.StatusBadRequest
 	}
-	policyContext, _ := payload["policy_context"].(map[string]any)
-	if hasNonExactScanIDKey(payload) || hasNonExactScanIDKey(policyContext) {
+	reason, err := scanIDKeyRefusal(body)
+	if err != nil {
+		// Cannot occur once the decode above succeeded: same refusal as rule 1.
+		return nil, authz.APIError{
+			Code:    authCodeScanPayloadReadFailed,
+			Message: errMsgScanPayloadReadFailed,
+			Details: map[string]any{jsonKeyReason: authReasonScanPayloadNotJSONObject},
+		}, http.StatusBadRequest
+	}
+	if reason != "" {
 		return nil, authz.APIError{
 			Code:    authCodeScanIDMalformed,
 			Message: errMsgScanIDMalformed,
-			Details: map[string]any{jsonKeyReason: authReasonScanIDKeyNotExact},
+			Details: map[string]any{jsonKeyReason: reason},
 		}, http.StatusBadRequest
 	}
 	scanIDs, malformed := collectScanIDs(payload)
@@ -685,16 +693,86 @@ func scanIDsFromOwnerPoliciesGETQuery(r *http.Request) ([]string, authz.APIError
 	return []string{norm}, authz.APIError{}, http.StatusOK
 }
 
-// hasNonExactScanIDKey reports whether m has a key that differs from "scan_id"
-// but matches it when letter case is ignored, as encoding/json does when it
-// decodes a struct field (OC-P29c, design 7.3 rule 2).
-func hasNonExactScanIDKey(m map[string]any) bool {
-	for k := range m {
-		if k != jsonFieldScanID && strings.EqualFold(k, jsonFieldScanID) {
-			return true
+// isFoldedScanIDKey reports whether k differs from "scan_id" but matches it
+// when letter case is ignored, as encoding/json does when it decodes a struct
+// field (design 7.3 rule 5).
+func isFoldedScanIDKey(k string) bool {
+	return k != jsonFieldScanID && strings.EqualFold(k, jsonFieldScanID)
+}
+
+// objectKeyScan is what one pass over the keys of a JSON object finds.
+type objectKeyScan struct {
+	folded         bool
+	scanIDRepeated bool
+	policyContexts []json.RawMessage
+}
+
+// scanObjectKeys reads the keys of raw with json.Decoder.Token. A value that
+// is not a JSON object has no keys and gives the zero scan.
+func scanObjectKeys(raw []byte) (objectKeyScan, error) {
+	var res objectKeyScan
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	tok, err := dec.Token()
+	if err != nil {
+		return res, fmt.Errorf("read object start: %w", err)
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '{' {
+		return res, nil
+	}
+	scanIDs := 0
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return res, fmt.Errorf("read object key: %w", err)
+		}
+		key, ok := keyTok.(string)
+		if !ok {
+			return res, fmt.Errorf("object key is %T, not a string", keyTok)
+		}
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return res, fmt.Errorf("read value of key %q: %w", key, err)
+		}
+		switch {
+		case key == jsonFieldScanID:
+			scanIDs++
+		case isFoldedScanIDKey(key):
+			res.folded = true
+		case key == jsonFieldPolicyContext:
+			res.policyContexts = append(res.policyContexts, value)
 		}
 	}
-	return false
+	res.scanIDRepeated = scanIDs > 1
+	return res, nil
+}
+
+// scanIDKeyRefusal reads the keys of the top-level object of body and of every
+// object value of a top-level policy_context key. It returns the reason of the
+// refusal, in the fixed order folded key, repeated scan_id, repeated
+// policy_context, or "" when the keys are accepted (design 7.3 rule 4).
+func scanIDKeyRefusal(body []byte) (string, error) {
+	top, err := scanObjectKeys(body)
+	if err != nil {
+		return "", err
+	}
+	folded, repeated := top.folded, top.scanIDRepeated
+	for _, raw := range top.policyContexts {
+		pc, err := scanObjectKeys(raw)
+		if err != nil {
+			return "", err
+		}
+		folded = folded || pc.folded
+		repeated = repeated || pc.scanIDRepeated
+	}
+	switch {
+	case folded:
+		return authReasonScanIDKeyNotExact, nil
+	case repeated:
+		return authReasonScanIDKeyRepeated, nil
+	case len(top.policyContexts) > 1:
+		return authReasonPolicyContextKeyRepeated, nil
+	}
+	return "", nil
 }
 
 func collectScanIDs(payload map[string]any) ([]string, bool) {
@@ -719,7 +797,7 @@ func collectScanIDs(payload map[string]any) ([]string, bool) {
 	if !add(payload["scan_id"]) {
 		return nil, true
 	}
-	if pc, ok := payload["policy_context"].(map[string]any); ok {
+	if pc, ok := payload[jsonFieldPolicyContext].(map[string]any); ok {
 		if !add(pc["scan_id"]) {
 			return nil, true
 		}

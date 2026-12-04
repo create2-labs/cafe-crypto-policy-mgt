@@ -970,8 +970,8 @@ components:
             Flat Option A context and/or Discovery v1 `WalletScanDetail`-shaped object (`result` for terminal scans).
             Extra keys are ignored when parsing the nested `result` branch; unknown keys at the top level of the
             request body remain rejected by the API (strict JSON on the outer envelope).
-            A key that equals `scan_id` only when letter case is ignored is refused with **400**, in `policy_context`
-            and at the top level of the body.
+            A key that equals `scan_id` only when letter case is ignored, or a repeated `scan_id` key, is refused with
+            **400**, in `policy_context` and at the top level of the body; so is a repeated `policy_context` key.
           additionalProperties: true
       additionalProperties: false
 
