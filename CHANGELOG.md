@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.0.0](https://github.com/create2-labs/cafe-crypto-policy-mgt/compare/v1.1.1...v2.0.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **policy:** non-eoa scans are refused with 422 ADDRESS_NOT_EOA; the UNSUPPORTED_WALLET_TYPE code is removed.
+
+### 🚀 Features
+
+* **policy:** refuse a challenge or persist for a scan that is not an eoa ([#110](https://github.com/create2-labs/cafe-crypto-policy-mgt/issues/110)) ([9ddd5b2](https://github.com/create2-labs/cafe-crypto-policy-mgt/commit/9ddd5b2e35d1621eb3aabcbc4c769a34b55f6e7c))
+* **policy:** refuse a scan whose address is not an eoa ([#107](https://github.com/create2-labs/cafe-crypto-policy-mgt/issues/107)) ([c3c21c1](https://github.com/create2-labs/cafe-crypto-policy-mgt/commit/c3c21c10b0eae0fed452e32fea91ee71304afb95))
+
+
+### 🐞 Bug Fixes
+
+* 2 vulnerabilities solved ([#109](https://github.com/create2-labs/cafe-crypto-policy-mgt/issues/109)) ([833aee4](https://github.com/create2-labs/cafe-crypto-policy-mgt/commit/833aee4222f8c36fc6bc5ccfd5048b40fbeffd8d))
+* **policy:** limit the request body size ([#113](https://github.com/create2-labs/cafe-crypto-policy-mgt/issues/113)) ([d37221e](https://github.com/create2-labs/cafe-crypto-policy-mgt/commit/d37221e5c58e38ff736d949b2165b5914053810a))
+* **policy:** read scan_id in the scan-access check as the handlers do ([#111](https://github.com/create2-labs/cafe-crypto-policy-mgt/issues/111)) ([f45846a](https://github.com/create2-labs/cafe-crypto-policy-mgt/commit/f45846aa77a02098793cc48145ea3dd9def1844f))
+* **policy:** refuse a repeated scan_id in the scan-access check ([#112](https://github.com/create2-labs/cafe-crypto-policy-mgt/issues/112)) ([7a6a687](https://github.com/create2-labs/cafe-crypto-policy-mgt/commit/7a6a687d3d38aa7a24535902ddea99079b1f348e))
+
 ## [1.1.1](https://github.com/create2-labs/cafe-crypto-policy-mgt/compare/v1.1.0...v1.1.1) (2026-11-25)
 
 
