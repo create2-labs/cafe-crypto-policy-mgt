@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/create2-labs/cafe-crypto-policy-mgt/compare/v2.0.0...v2.0.1) (2026-12-15)
+
+
+### 🐞 Bug Fixes
+
+* go upgraded to 1.2.7.5 to solve 4 vulnerabilitiesé ([365d369](https://github.com/create2-labs/cafe-crypto-policy-mgt/commit/365d3691f9759bc121679cc35405a42423c3fa3a))
+
 ## [2.0.0](https://github.com/create2-labs/cafe-crypto-policy-mgt/compare/v1.1.1...v2.0.0) (2026-12-04)
 
 
