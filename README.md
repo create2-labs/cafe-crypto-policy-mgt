@@ -42,13 +42,13 @@
 
 **Separation (ADR 2026-08-03):** a **Crypto Policy (CP)** is CAFE’s persisted intent + accepted snapshot; a **Capability Provider** is an external solution profile (e.g. Nicetry) described by `ProviderManifest`; **remediation** is a downstream consumer. CPM owns provider compatibility/ranking/persist gates; `cafe-persistence` stores CP JSON **opaquely** (no Nicetry / provider logic).
 
-CPM does not depend on Discovery’s database or internal domain structs. CPM depends on Discovery only through the HTTP/JWT contracts required by the product workflow (session validation, scan authorization). Inbound integration is explicitly user-triggered via `policy.assessment.requested.v0.1`; `cafe.discovery.wallet.observed` remains informational.
+CPM does not depend on Discovery’s database or internal domain structs. CPM depends on Discovery only through the HTTP contracts required by the product workflow (session validation, scan authorization). Inbound integration is explicitly user-triggered via `policy.assessment.requested.v0.1`; `cafe.discovery.wallet.observed` remains informational.
 
 Normative provider model: [ADR — Capability Provider abstraction](https://github.com/create2-labs/cafe-adr/blob/main/ADR_20260803_cp_provider_abstraction.md) and [PR plan](https://github.com/create2-labs/cafe-adr/blob/main/ADR_20260803_cp_provider_abstraction_PR_PLAN.md). Field-level schemas: [`openapi/cpm-v1.yaml`](./openapi/cpm-v1.yaml) (do not treat this README as a second OpenAPI).
 
 Wallet control proof for CP persistence (EOA) is specified in [`docs/CP_PERSIST.md`](./docs/CP_PERSIST.md). **CP-PERSIST V1 is signed off independently** through that document (Part VI frozen decisions); [`workplans/WORKPLAN_API.md`](./workplans/WORKPLAN_API.md) remains the broader API workplan.
 
-**CP-PERSIST (EOA, no drafts — ADR 2026-08-24 / RD-P1–P7):** clients **must** obtain the canonical authorization message from CPM via `POST /api/cpm/v1/wallet-challenges` (request includes hashed `payload`; CPM computes `payload_sha256` and embeds it in the message; **stores nothing**) before signing. **W2** (latest completed owner-scoped Discovery scan) is mandatory on **explore**, challenge, **and** persist — non-latest → **422** `SCAN_NOT_LATEST`; Discovery down → **503** `DISCOVERY_UNAVAILABLE`. After W2, **explore** with a `scan_id`, the **assessment request**, the **challenge**, and the signed **persist** refuse a scan that does not qualify the address as an `eoa` → **422** `ADDRESS_NOT_EOA`. Normative persist is **`POST /api/cpm/v1/policies`** with `signed_message` + `signature` + the same closed `payload` (`payload_sha256` server-only; client value ignored). **No public `/drafts*`** routes in OpenAPI **or** runtime (RD-P5); draft store/client/walletauth leftovers removed in **RD-P7**. Server hash lib: [`internal/payloadhash`](./internal/payloadhash/) (JCS RFC 8785 + SHA-256; shared vectors [`internal/contract/testdata/payload_sha256/`](./internal/contract/testdata/payload_sha256/)). Spec: [`docs/CP_PERSIST.md`](./docs/CP_PERSIST.md) v1.0.0. **No Redis** / `ProofStore` in this model. Session auth (JWT) and wallet signature are orthogonal.
+**CP-PERSIST (EOA, no drafts — ADR 2026-08-24 / RD-P1–P7):** clients **must** obtain the canonical authorization message from CPM via `POST /api/cpm/v1/wallet-challenges` (request includes hashed `payload`; CPM computes `payload_sha256` and embeds it in the message; **stores nothing**) before signing. **W2** (latest completed owner-scoped Discovery scan) is mandatory on **explore**, challenge, **and** persist — non-latest → **422** `SCAN_NOT_LATEST`; Discovery down → **503** `DISCOVERY_UNAVAILABLE`. After W2, **explore** with a `scan_id`, the **assessment request**, the **challenge**, and the signed **persist** refuse a scan that does not qualify the address as an `eoa` → **422** `ADDRESS_NOT_EOA`. Normative persist is **`POST /api/cpm/v1/policies`** with `signed_message` + `signature` + the same closed `payload` (`payload_sha256` server-only; client value ignored). **No public `/drafts*`** routes in OpenAPI **or** runtime (RD-P5); draft store/client/walletauth leftovers removed in **RD-P7**. Server hash lib: [`internal/payloadhash`](./internal/payloadhash/) (JCS RFC 8785 + SHA-256; shared vectors [`internal/contract/testdata/payload_sha256/`](./internal/contract/testdata/payload_sha256/)). Spec: [`docs/CP_PERSIST.md`](./docs/CP_PERSIST.md) v1.0.0. **No Redis** / `ProofStore` in this model. Session authentication and wallet signature are orthogonal.
 
 **Historical CP-PERSIST V1 (draft-based, superseded):** former normative persist was `POST /api/cpm/v1/drafts/{draft_id}/persist`. Removed from the public surface in **RD-P5**. Legacy cafe-deploy smokes T4/T6 remain red until retired.
 
@@ -246,8 +246,7 @@ The response shape **must** remain `{"version": "..."}`; frontend and `cafe-depl
 1. **GitHub Action** (`docker-rc.yml` / `docker-release.yml`): sets `APP_VERSION` from the Git tag or RC label (e.g. `v1.2.3`) and passes `--build-arg APP_VERSION=...` to `Dockerfile`.
 2. **Dockerfile**: embeds the resolved version in the binary via `-ldflags` (`internal/version`). Optional runtime override: env `APP_VERSION`.
 3. **CPM container**: serves `GET /version` on the main HTTP listener (`CPM_HTTP_ADDR`, default `:8082` locally, `:8080` in compose).
-4. **Infra** (`cafe-deploy`, follow-up PR): NGINX proxies `location = /api/cpm/version` → `http://cafe-cpm:8080/version`.
-5. **Frontend** (**CPM-UI-7A**, after deploy): `platformService.getCpmVersion()` calls `/api/cpm/version` and displays the CPM version on Platform Status.
+4. **Frontend** (**CPM-UI-7A**, after deploy): `platformService.getCpmVersion()` calls `/api/cpm/version` and displays the CPM version on Platform Status.
 
 Edge routing for `/api/cpm/version` is tracked in [`cafe-deploy`](https://github.com/create2-labs/cafe-deploy); this repo owns the service endpoint only.
 
@@ -344,9 +343,8 @@ Tracking: [`workplans/IMMUTABILITE_PR.md`](./workplans/IMMUTABILITE_PR.md) § IM
 
 ## Auth/Authz contract (AUTH-00)
 
-AUTH-00 freezes the cross-repo contract required for CPM authenticated rollout:
+AUTH-00 freezes the cross-repo contract of CPM's authenticated routes:
 
-- JWT expectations;
 - principal model;
 - error payload schema for 401/403;
 - scan authorization request/response outcomes;
@@ -356,43 +354,17 @@ See [`AUTH_CONTRACT.md`](./AUTH_CONTRACT.md) and typed models in `internal/authz
 
 ## AUTH-01 runtime authentication wiring
 
-CPM now applies authentication middleware to classified business routes.
-
-Environment variables:
-
-- `CPM_AUTH_REQUIRED` (default: `true`)
-- `CAFE_SESSION_JWT_VALIDATION_URL` (required when auth is enabled)
-- `CAFE_SESSION_JWT_VALIDATION_TIMEOUT_SEC` (default: `3`)
-- `CAFE_SESSION_JWT_VALIDATION_SERVICE_TOKEN` (optional placeholder for service-to-service auth)
-- `CAFE_SCAN_AUTHORIZATION_URL` (required for scan-bound operations)
-- `CAFE_SCAN_AUTHORIZATION_TIMEOUT_SEC` (default: `3`)
-- `CAFE_SCAN_AUTHORIZATION_SERVICE_TOKEN` (optional placeholder for service-to-service auth)
-- `CAFE_POLICY_REFERENCE_INTERNAL_SERVICE_TOKEN` (required when `CPM_AUTH_REQUIRED=true` for `POST /internal/policies/references/scan`; shared secret for Discovery → CPM scan-reference check — WORKPLAN PR5)
-- `CPM_AUTH_CLOCK_SKEW_SEC` (default: `30`)
+CPM applies authentication to classified business routes. It accepts the session issued by Discovery and delegates its validation to Discovery; CPM issues no session of its own. Its configuration is documented in [`cafe-deploy`](https://github.com/create2-labs/cafe-deploy).
 
 ### CP-PERSIST runtime
 
-CP-PERSIST does **not** add new mandatory runtime environment variables. Wallet authorization is verified at persist time from the request body (`signed_message`, `signature`) on **`POST /api/cpm/v1/policies`** (RD-P5). Optional `CPM_WALLET_AUTH_DOMAIN` (or request host fallback) is embedded in canonical messages from `POST /api/cpm/v1/wallet-challenges`. **W2** uses Discovery (`CPM` Discovery HTTP base / timeout already required for explore/guards). See [`docs/CP_PERSIST.md`](./docs/CP_PERSIST.md).
+CP-PERSIST does **not** add new mandatory runtime environment variables. Wallet authorization is verified at persist time from the request body (`signed_message`, `signature`) on **`POST /api/cpm/v1/policies`** (RD-P5). **W2** uses Discovery (`CPM` Discovery HTTP base / timeout already required for explore/guards). See [`docs/CP_PERSIST.md`](./docs/CP_PERSIST.md).
 
 **Provider snapshot gate (CPM-P10 / ADR §9 / CFB-P14):** the closed hashed `payload` must be a normative `cafe.crypto_policy.v0.2` document with `crypto_policy_id`, `user_constraints`, `required_posture`, `solution_profile_ref`, top-level `accepted_findings`, and `accepted_provider_snapshot` (pinned `references`, soft findings, multi-chain `chain_support_used[]` with no `planned` entry; each `chain_id` as **string** in the hashed subtree). Assist (`POST /accepted-provider-snapshots`) derives the full deployable set from the registry — no user-picked `chain_id`. CPM rejoue couche A+B against the snapshot **after** EIP-191 + hash checks (signature ≠ bypass; constrained = ∃ overlap observation ∩ pin; greenfield skips chain gate). The shipped Nicetry fixture refs are pinned (**CPM-P7**); `unpinned_pending_fixture` (or empty commit/version) still fails the gate. Details: [Capability Providers](#capability-providers-adr-2026-08-03) and OpenAPI `CryptoPolicyPersistPayload`.
 
-**V2 optional (not V1):** `CPM_REDIS_URL` and ephemeral proof stores may be introduced later for advanced workflows — not required for CP-PERSIST V1.
-
 **Smokes (cafe-deploy):** happy path [`test-cpm-rd-p5-policies-persist-cli.sh`](https://github.com/create2-labs/cafe-deploy/blob/main/scripts/test-cpm-rd-p5-policies-persist-cli.sh); negatives [`test-cpm-rd-p5-policies-persist-negatives.sh`](https://github.com/create2-labs/cafe-deploy/blob/main/scripts/test-cpm-rd-p5-policies-persist-negatives.sh) (`PAYLOAD_SHA256_MISMATCH`, `POLICY_ALREADY_EXISTS`, optional Discovery `503`). Legacy draft smokes T4/T6 are **red** until retired. E2E product doc: [cafe-documentation `docs/architecture/cpm-v1-flow.md`](https://github.com/create2-labs/cafe-documentation/blob/main/docs/architecture/cpm-v1-flow.md).
 
-Important:
-- **`CPM_AUTH_REQUIRED=false`** disables the entire auth middleware: user JWT routes and **`POST /internal/policies/references/scan`** are unauthenticated at CPM — use only in controlled local dev. **Staging/production** should keep **`CPM_AUTH_REQUIRED=true`** and set **`CAFE_POLICY_REFERENCE_INTERNAL_SERVICE_TOKEN`** (see `cafe-deploy` env templates and **WORKPLAN_API_PR** PR9).
-- CPM validates **Discovery-issued session JWTs**.
-- CPM does not define a separate JWT model/secret.
-- CPM does not issue or validate a CPM-specific JWT. It accepts the same Bearer session token issued by Discovery and delegates authoritative cryptographic validation to Discovery.
-- The current Discovery session token is a PQC hybrid JWS JSON envelope encoded as base64url, carrying EdDSA and ML-DSA-65 signatures.
-- Current Discovery session-token semantics do not rely on issuer/audience validation, so CPM AUTH-01 does not enforce `iss`/`aud`.
-- Identity is derived from Discovery-validated claims, primarily `user_id` and optionally `email`.
-- CPM may perform local structural and expiry fast-fail checks, but it only injects request principal after Discovery validation succeeds.
-- If the Discovery validation endpoint returns only pass/fail (without claims), CPM falls back to claims parsed from the already validated token payload.
-- `CAFE_SESSION_JWT_VALIDATION_URL` must point to an internal-only Discovery endpoint.
-- Optional config: `CAFE_SESSION_JWT_VALIDATION_SERVICE_TOKEN` for service-to-service protection (temporary placeholder; to be replaced by first-class service identity in later auth hardening).
-- AUTH-02 adds fail-closed scan authorization for requests carrying a `scan_id` field in the JSON body by delegating to Discovery scan visibility checks.
+AUTH-02 adds fail-closed scan authorization for requests carrying a `scan_id` field in the JSON body by delegating to Discovery scan visibility checks.
 
 Public routes:
 
@@ -413,7 +385,7 @@ Additional authenticated routes (owner-scoped policies + wallet challenge):
 - `POST /api/cpm/v1/wallet-challenges` — canonical message helper (`payload` → `payload_sha256`; **W2**)
 - `POST /api/cpm/v1/policies` — signed persist `{ wallet_address, chain_id, scan_id, payload, signed_message, signature }` (**W2**, W1 → `409 POLICY_ALREADY_EXISTS`)
 - `GET /api/cpm/v1/policies?id=...` or `?scan_id=...` — owner-scoped read (exposes `payload_sha256`)
-- `DELETE /api/cpm/v1/policies?id=...` — JWT only; optional `reason` query (best-effort log)
+- `DELETE /api/cpm/v1/policies?id=...` — session only (no wallet signature); optional `reason` query (best-effort log)
 - `GET /api/cpm/v1/wallet-target-context?target_address=...` — IMM-9b proactive UI lookup
 
 ### Platform drafts API (removed — RD-P5)
@@ -449,7 +421,6 @@ Environment variables (runtime — **persistence required**):
 
 - `CPM_STORE` (default: `persistence`) — only `persistence` is valid in deployed images.
 - `CPM_PERSISTENCE_URL` — cafe-persistence origin (e.g. `http://cafe-persistence:8082`).
-- `CAFE_PERSISTENCE_SERVICE_TOKEN` — bearer for `internal/cp/v1`.
 - `CPM_PERSISTENCE_TIMEOUT_SEC` (default: `15`).
 
 **Postgres only — no Redis CP cache (P0):** cafe-persistence stores durable CP in Postgres (`crypto_policy_*` tables) via `internal/cp/v1`. Unlike wallet/TLS scans (Postgres + Redis cache in cafe-persistence), **there is no Redis layer for CP** in P0. CPM never talks to Postgres or Redis directly. Optional Redis CP accelerators are P1+ only (ADR §8.2). See [`cafe-deploy/docs/RUNBOOK_CP_PERSISTENCE.md`](https://github.com/create2-labs/cafe-deploy/blob/main/docs/RUNBOOK_CP_PERSISTENCE.md#storage-postgres-only-no-redis-cp-cache).
@@ -503,12 +474,11 @@ AUTH-04 stable codes and mappings:
 Observability:
 - structured auth decision logs include request id, method, route class, category, outcome, and safe reason code.
 - logs may include authenticated `user_id` and `tenant_id` only after principal resolution.
-- logs must not include raw bearer tokens, authorization headers, full claims, emails, secrets, or request bodies.
 
 Metrics:
 - decision counter name: `cpm_auth_decisions_total`.
 - label set: `category` (`authn`, `scan_authz`, `owner_authz`), `outcome` (`allowed`, `denied`, `unavailable`, `malformed`), `code` (stable auth code or `OK`), `route` (low-cardinality route class).
-- no high-cardinality labels (no user id, scan id, raw path, token, or request id).
+- no high-cardinality labels (no user id, scan id, raw path, or request id).
 
 Audit hook:
 - AUTH-04 adds a small internal audit sink interface with default no-op implementation.
@@ -531,10 +501,9 @@ Integrators use Discovery **`/discovery/v1/wallets/scans`** (edge: **`/api/disco
 go test ./...
 ```
 
-With repo test fixtures and auth disabled:
+With repo test fixtures (the authentication settings the process also needs are documented in `cafe-deploy`):
 
 ```bash
-export CPM_AUTH_REQUIRED=false
 mkdir -p /tmp/cpm-catalogue
 cp internal/domain/policy/testdata/*.json /tmp/cpm-catalogue/
 cp internal/domain/provider/testdata/*.json /tmp/cpm-catalogue/
@@ -575,22 +544,16 @@ Validates explore no-deployable-candidate observability (unit tests, HTTP smoke,
 
 **Examples**
 
-Local CPM (auth off, `binding=discovery`, structured log assertions):
+Local CPM (`binding=discovery`, structured log assertions):
 
 ```bash
 ./scripts/test-imm-ops-1.sh local -v
 ```
 
-Against **cafe-deploy** dev stack (`CPM_AUTH_REQUIRED=true` on `cafe-cpm:8082`):
+Against the **cafe-deploy** dev stack:
 
 ```bash
 DISCOVERY_BASE=http://localhost:8080 CPM_BASE_URL=http://127.0.0.1:8082 ./scripts/test-imm-ops-1.sh smoke -v
 ```
 
 The script signs up/signs in via `cafe-deploy/scripts/lib/discovery-test-user.sh` and omits `scan_id` from explore payloads unless `SCAN_ID` is set (`binding=unknown` — still exercises `incompatible.chain_scope` and increments the Prometheus counter).
-
-Auth-off target only:
-
-```bash
-CPM_SKIP_AUTH=1 CPM_BASE_URL=http://127.0.0.1:8082 ./scripts/test-imm-ops-1.sh smoke -v
-```
