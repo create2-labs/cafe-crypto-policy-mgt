@@ -5,15 +5,15 @@
   2. [Purpose](#purpose)
   3. [Scope](#scope)
   4. [Out of scope](#out-of-scope)
-  5. [Expected implementation gaps (after PR4)](#expected-implementation-gaps-after-pr4)
+  5. [Current contract](#current-contract)
+  6. [Known gaps](#known-gaps)
 2. [Part I — Functional specifications](#part-i--functional-specifications)
   1. [Definitions](#definitions)
     1. [Discovery scan](#discovery-scan)
     2. [CP explore decision](#cp-explore-decision)
     3. [Crypto Policy / CP](#crypto-policy--cp)
-    4. [CP draft](#cp-draft)
-    5. [Persisted CP](#persisted-cp)
-    6. [Wallet control proof](#wallet-control-proof)
+    4. [Persisted CP](#persisted-cp)
+    5. [Wallet control proof](#wallet-control-proof)
   2. [Core product rule](#core-product-rule)
   3. [Interface-independent wallet authorization requirement](#interface-independent-wallet-authorization-requirement)
   4. [Functional workflow — EOA wallet](#functional-workflow--eoa-wallet)
@@ -119,36 +119,51 @@
 | Jun 13th, 2026 | O. Lodygensky | 0.9.8   | Mark PR7 E2E documentation and validation complete (CP-PERSIST-T7); cross-repo runbooks and troubleshooting                                                                                          |
 | Jun 18th, 2026 | O. Lodygensky | 0.9.9   | Clarify V1 CP delete vs deactivate: delete requires owner scope only; deactivate / remediation rollback out of scope                                                                                |
 | Aug 25th, 2026 | ADR RD-P1     | 1.0.0   | **Remove CP drafts.** Engagement = `POST /policies` signed + `payload_sha256` (JCS). No `/drafts*`. W2 on challenge/persist. See [ADR_20260824_remove_cp_drafts](https://github.com/create2-labs/cafe-adr/blob/main/ADR_20260824_remove_cp_drafts.md). |
+| Dec 14th, 2026 | O. Lodygensky | 1.1.0   | Merge the current contract with purpose and scope at the head of the document; Known gaps restated for `POST /policies` (EOA only, `ADDRESS_NOT_EOA` on explore, challenge, persist); Part I definitions, core rule, and interface requirement rewritten without drafts |
 
 
 ---
 
-## Current normative contract (v1.0.0 — no drafts)
+## Purpose
 
-> **Supersedes** the draft-based CP-PERSIST V1 flow (`POST /drafts` → `POST /drafts/{id}/persist`).  
-> **Source of truth:** this section + [`openapi/cpm-v1.yaml`](../openapi/cpm-v1.yaml) + ADR §3.2.  
-> Historical Parts below (stories/PR breakdown with `draft_id`) remain for archaeology and are **not** the product contract.  
-> **Contract / runtime:** OpenAPI + this section are normative. **RD-P4** wired `POST /wallet-challenges` (stateless hash + canonical message). **RD-P5** adds W2 on challenge/persist, signed `POST /policies`, and removes `/drafts*` handlers. **RD-P6** harmonizes explore onto the same owner-scoped W2 helper (`SCAN_NOT_LATEST` / `DISCOVERY_UNAVAILABLE`). **RD-P7** removes leftover draft store/client/walletauth symbols (`PersistDraftOnce`, `Draft ID` message binding, `draft_count` on wallet-target).
+This document specifies how a Crypto Policy, abbreviated **CP**, is persisted for a wallet in CAFE.
+
+> A wallet can be discovered and analyzed without proving wallet ownership.
+> A Crypto Policy can only be persisted for a wallet after proving control of that wallet.
+
+Persistence covers **EOA wallets** only. Other wallet types are listed in the future wallet-type work (Part V).
+
+The contract is this document, [`openapi/cpm-v1.yaml`](../openapi/cpm-v1.yaml), and [ADR_20260824_remove_cp_drafts](https://github.com/create2-labs/cafe-adr/blob/main/ADR_20260824_remove_cp_drafts.md) §3.2. Parts I to VIII below still describe the former draft-based flow (`POST /drafts`, `POST /drafts/{draft_id}/persist`, `DRAFT_ALREADY_PERSISTED`); they are being rewritten and are **not** the contract.
+
+## Scope
+
+- Wallet-only CP persistence, for EOA wallets.
+- Wallet control proof through a stateless signed authorization: CPM issues the canonical message (`POST /api/cpm/v1/wallet-challenges`), the wallet signs it (EIP-191 `personal_sign`), and CPM verifies it at persist time (`POST /api/cpm/v1/policies`). CPM stores no challenge.
+- The same rule for every interface: Web UI, CLI, and direct API calls.
+
+## Out of scope
+
+- TLS endpoints as CP persistence targets. TLS endpoints stay visible in Discovery, history, CBOM, and risk inventory; CPM assessment and persistence are wallet-only.
+- Smart contract wallets, Safe or multisig wallets, institutional delegation.
+- On-chain deployment of policy logic, automatic remediation, policy execution.
+- Cross-chain ownership aggregation beyond the selected `chain_id`.
+
+## Current contract
 
 ### Product flow (EOA)
 
 ```text
 Discovery scan (owner-scoped)
   → explore (catalogue / soft findings; no wallet proof)
-  → local editor state (sessionStorage NB2 — FE; no server draft API)
+  → local editor state (frontend; no server-side draft)
   → POST /api/cpm/v1/wallet-challenges   # payload hashed; CPM computes payload_sha256; stores nothing
   → EIP-191 personal_sign
-  → POST /api/cpm/v1/policies            # signed body; verify hash + signature; rejeu A+B; W1 write
+  → POST /api/cpm/v1/policies            # verify hash + signature; replay the persist gates; write
 ```
 
-### Removed from the public contract
+The public API has no `/api/cpm/v1/drafts*` route, no `draft_id`, and no draft error code.
 
-- `POST|GET|DELETE /api/cpm/v1/drafts`
-- `POST /api/cpm/v1/drafts/{draft_id}/persist`
-- Any `draft_id` in wallet-challenge request/response or canonical message
-- `DRAFT_ALREADY_PERSISTED` and other draft error codes
-
-### Engagement endpoint
+### Persist endpoint
 
 **`POST /api/cpm/v1/policies`** with body:
 
@@ -156,7 +171,7 @@ Discovery scan (owner-scoped)
 - `payload`: closed hashed set (`CryptoPolicyPersistPayload`)
 - `signed_message` + `signature`
 
-EOA without valid signed authorization → **403** `WALLET_CONTROL_PROOF_REQUIRED`. No product EOA unsigned persist path.
+A persist without a valid signed authorization → **403** `WALLET_CONTROL_PROOF_REQUIRED`. There is no unsigned persist path.
 
 ### `payload_sha256` (server authority)
 
@@ -173,29 +188,28 @@ Closed hashed fields:
 Rules:
 
 - Canonicalization: **RFC 8785 JCS**, then lowercase hex SHA-256.
-- Hashed subtree: **string | boolean | object | array only** — **no** `number`, **no** `null`.
+- Hashed subtree: **string | boolean | object | array only**; **no** `number`, **no** `null`.
 - Chain ids inside the snapshot are **strings** (e.g. `"11155111"`).
-- Before JCS: lexicographic sort + dedupe of `accepted_findings` (client should pre-normalize; server always normalizes).
-- Client-supplied `payload_sha256` on write is **ignored**.
-- Shared vectors: [`internal/contract/testdata/payload_sha256/`](../internal/contract/testdata/payload_sha256/).
-- **Go authority (RD-P2):** [`internal/payloadhash`](../internal/payloadhash/) — `Digest` / `DigestCanonical` / `DigestJSON` + `NormalizeAcceptedFindings`. **RD-P4** wires digest into `POST /wallet-challenges`. **RD-P5** persists the canonical closed object + `payload_sha256`.
-- **Vectors:** [`internal/contract/testdata/payload_sha256/`](../internal/contract/testdata/payload_sha256/) — same fixtures as OpenAPI / FE RD-P9.
+- Before JCS: lexicographic sort and dedupe of `accepted_findings` (the client should pre-normalize; the server always normalizes).
+- A client-supplied `payload_sha256` on write is **ignored**.
+- Implementation: [`internal/payloadhash`](../internal/payloadhash/) (`DigestJSON`, `DigestCanonicalJSON`, `DigestCanonical`, `NormalizeAcceptedFindings`). The challenge computes the digest; the persist stores the canonical closed object and its `payload_sha256`.
+- Shared vectors: [`internal/contract/testdata/payload_sha256/`](../internal/contract/testdata/payload_sha256/), the same fixtures as OpenAPI and the frontend.
 
-### W2 + Discovery fail-closed
+### Latest scan (W2) and Discovery unavailability
 
-**Contract:** `POST /policies/decisions/explore`, `POST /wallet-challenges`, and `POST /policies` require `scan_id` = **latest completed** owner-scoped Discovery wallet scan for the address (**W2**). Non-latest → **422** `SCAN_NOT_LATEST`. Discovery unavailable → **503** `DISCOVERY_UNAVAILABLE`. After W2, explore with a `scan_id`, `POST /wallet-challenges`, and `POST /policies` refuse a scan whose Discovery detail does not qualify the address as `eoa` → **422** `ADDRESS_NOT_EOA` (on persist, before the signature is verified; a detail that cannot be read → **503** `DISCOVERY_UNAVAILABLE`).
+`POST /policies/decisions/explore`, `POST /wallet-challenges`, and `POST /policies` require `scan_id` = the **latest completed** owner-scoped Discovery wallet scan for the address (**W2**). Non-latest → **422** `SCAN_NOT_LATEST`. Discovery unset, timing out, or failing → **503** `DISCOVERY_UNAVAILABLE`. One helper, `ensureOwnerScopedW2` (`internal/app`), gates the three routes.
 
-**Runtime (RD-P6):** shared helper `ensureOwnerScopedW2` gates explore (auth middleware), challenge, and persist. Discovery unset / timeout / 5xx → **503** `DISCOVERY_UNAVAILABLE`. Non-latest → **422** `SCAN_NOT_LATEST`. Legacy IMM-10 codes `SCAN_ID_NOT_LATEST_FOR_TARGET` / `LATEST_SCAN_NOT_COMPLETED` are no longer emitted on explore.
+After W2, the three routes refuse a scan whose Discovery detail does not qualify the address as `eoa` → **422** `ADDRESS_NOT_EOA`; every account type other than `eoa` is read as `unknown`.
 
-### Signature ≠ business bypass
+### A signature does not bypass the business gates
 
-After EIP-191 + `payload_sha256` match, CPM **rejoue** persist gates (couches A+B, pinned refs, soft findings, catalogue coherence). Failure → **400** (or existing provider codes), no write.
+After the EIP-191 and `payload_sha256` checks, CPM replays the persist gates (layers A and B, pinned refs, soft findings, catalogue coherence). Failure → **400** (or the provider codes), no write.
 
-### Idempotence / W1 (no draft_persist_state)
+### One active policy per owner and wallet (W1)
 
-Successful persist commits one active `crypto_policies` row (owner + wallet). Retry or second policy → **409** `POLICY_ALREADY_EXISTS`. Client reconciles via `GET /policies` + compare `payload_sha256`. Replace = **DELETE** then new signed persist (**NB1**).
+A successful persist commits one active `crypto_policies` row (owner + wallet). A retry or a second policy → **409** `POLICY_ALREADY_EXISTS`. The client reconciles with `GET /policies` and compares `payload_sha256`. To replace a policy: **DELETE**, then a new signed persist.
 
-### Canonical message (replaces Draft ID line)
+### Canonical message
 
 ```text
 CAFE Crypto Policy Persistence
@@ -212,100 +226,39 @@ Expiration Time: <expires_at>
 By signing this message, I prove control of the wallet and authorize CAFE to persist this Crypto Policy for this wallet.
 ```
 
-Binding:
+Builder and verifier: [`internal/walletauth`](../internal/walletauth/).
 
-| Enforced via signed message | Enforced server-side only |
+| Bound by the signed message | Enforced server-side only |
 | --------------------------- | ------------------------- |
-| `wallet_address` | `user_id` / `tenant_id` (JWT) |
+| `wallet_address` | `user_id` / `tenant_id` (session) |
 | `chain_id` | scan ownership |
-| `scan_id` | W2 latest-completed |
-| `payload_sha256` | business rejeu A+B |
-| `action`, `issued_at`, `expires_at` | EOA-only |
+| `scan_id` | W2 latest completed scan |
+| `payload_sha256` | business gates (layers A and B) |
+| `action`, `issued_at`, `expires_at` | EOA only |
 
-Max validity **10 minutes**. `issued_at` clock skew ≤ **30 seconds**.
+Maximum validity: **10 minutes**. `issued_at` may be at most **30 seconds** in the future.
 
 ### Error semantics (challenge / persist)
 
 | Code | Typical HTTP | When |
 | ---- | ------------ | ---- |
-| `WALLET_CONTROL_PROOF_REQUIRED` | 403 | Missing/invalid signed auth on EOA persist |
+| `WALLET_CONTROL_PROOF_REQUIRED` | 403 | Missing signed authorization on persist |
+| `INVALID_WALLET_SIGNATURE`, `WALLET_SIGNATURE_ADDRESS_MISMATCH`, `WALLET_AUTHORIZATION_*` | 4xx | Signature, validity window, or bound field does not match |
 | `SCAN_NOT_LATEST` | 422 | `scan_id` completed but not W2 |
-| `ADDRESS_NOT_EOA` | 422 | Explore, challenge, persist: scan detail does not qualify the address as `eoa` (checked after W2) |
-| `DISCOVERY_UNAVAILABLE` | 503 | Discovery fail-closed on W2 lookup |
+| `ADDRESS_NOT_EOA` | 422 | Explore, challenge, persist: the scan does not qualify the address as `eoa` |
+| `DISCOVERY_UNAVAILABLE` | 503 | Discovery unavailable on the W2 lookup |
 | `PAYLOAD_SHA256_MISMATCH` | 400 | Message hash ≠ recomputed payload hash |
-| `POLICY_ALREADY_EXISTS` | 409 | W1 unique active policy (retry or conflict) |
-| `CRYPTO_POLICY_PAYLOAD_INVALID` | 400 | null/number/unknown field/missing closed field |
-| Provider gate codes (`PROVIDER_*`) | 400 | Rejeu A+B / snapshot gates |
+| `POLICY_ALREADY_EXISTS` | 409 | W1: one active policy (retry or conflict) |
+| `CRYPTO_POLICY_PAYLOAD_INVALID` | 400 | `null`, number, unknown field, or missing closed field |
+| Provider gate codes (`PROVIDER_*`) | 400 | Persist gates (layers A and B, snapshot) |
 
-Full OpenAPI enums: `WalletAuthorizationErrorCode` in [`openapi/cpm-v1.yaml`](../openapi/cpm-v1.yaml).
+Full enum: `WalletAuthorizationErrorCode` in [`openapi/cpm-v1.yaml`](../openapi/cpm-v1.yaml).
 
----
+## Known gaps
 
-## Purpose
+1. **Smart Account CP persist is not supported (backend and frontend).** Persist is **EOA-only** (`POST /wallet-challenges` → EIP-191 sign → `POST /policies`). There is no Smart Account wallet-control proof (EIP-1271, Safe, multisig: Part V). In the frontend, the SPA has no non-EOA persist client; see [cafe-frontend `docs/cpm-developer.md`](../../cafe-frontend/docs/cpm-developer.md) (*Known limitation: Smart Account*).
 
-This document defines the functional and technical workflow required to persist a Crypto Policy, abbreviated **CP**, for a wallet in CAFE.
-
-The core rule is:
-
-> A wallet can be discovered and analyzed without proving wallet ownership.
-> A Crypto Policy can only be persisted for a wallet after proving control of that wallet.
-
-This document focuses only on **EOA wallets** for the first implementation.
-
-Other wallet types, such as smart contract wallets, Safe multisig wallets and institutional delegated wallets, are explicitly out of scope for the first implementation and are listed in the TODO section.
-
----
-
-## Scope
-
-This document covers:
-
-- Wallet-only Crypto Policy persistence.
-- EOA wallets.
-- Wallet control proof through a stateless signed authorization message (EIP-191 verified at persist time).
-- Wallet signed authorization enforcement for all interfaces:
-  - Web UI.
-  - CLI.
-  - Direct API usage.
-- Transition from non-actionable draft to persisted CP.
-- Backend-side enforcement in CPM.
-- Stateless signature-at-persist model for V1 (mandatory CPM-issued canonical message via `POST /wallet-challenges`; verified at persist time).
-- Functional and technical API expectations.
-- Suggested implementation split by PR.
-
-## Out of scope
-
-This document does not cover:
-
-- TLS endpoints as CP persistence targets.
-- Smart contract wallets.
-- Safe or multisig wallets.
-- Institutional delegation workflows.
-- On-chain deployment of policy logic.
-- Automatic remediation.
-- Policy execution.
-- Cross-chain ownership aggregation beyond the selected `chain_id`.
-
-Important CAFE rule:
-
-> CPM assessment and persistence flows are wallet-only.
-> TLS endpoints may remain visible in Discovery, history, CBOM or risk inventory, but TLS endpoints are not CPM persistence targets.
-
----
-
-## Expected implementation gaps (after PR4)
-
-PR1 is **docs-only** and freezes the CP-PERSIST V1 contract (stateless signature-at-persist). **PR2** ([cafe-crypto-policy-mgt PR #51](https://github.com/create2-labs/cafe-crypto-policy-mgt/pull/51)) documents the normative OpenAPI contract in [`openapi/cpm-v1.yaml`](../openapi/cpm-v1.yaml). **PR3** ([PR #52](https://github.com/create2-labs/cafe-crypto-policy-mgt/pull/52)) implements `internal/walletauth`, `POST /api/cpm/v1/wallet-challenges`, and EIP-191 verification primitives. **PR4** (CP-PERSIST-T4) implements `POST /api/cpm/v1/drafts/{draft_id}/persist`, transactional persist-once semantics, EOA blocking on legacy `POST /api/cpm/v1/policies`, and ownership metadata without raw signatures. **PR5** (CP-PERSIST-T5, [cafe-frontend PR #84](https://github.com/create2-labs/cafe-frontend/pull/84)) wires the Web UI to the same frozen V1 flow in **`VITE_CPM_DATA_SOURCE=api`** mode. **PR6** (CP-PERSIST-T6) wires **`cafe-frontend/scripts/cafe.sh`** and **`cafe-deploy`** smokes to the same V1 flow for CLI / script callers. **PR7** (CP-PERSIST-T7) consolidates cross-repo E2E documentation, manual scenarios, and troubleshooting.
-
-The following gap is **expected** after PR7 documentation delivery. It is **not** a documentation defect; it maps to future wallet-type work (Part V).
-
-1. **Smart Account CP persist is out of scope for CP-PERSIST V1 (backend and frontend).** V1 normative persist is **EOA-only** (`wallet-challenges` → EIP-191 sign → `drafts/{draft_id}/persist`). Legacy **`POST /api/cpm/v1/policies`** with Discovery-bound payloads (`selected_wallet_policy_context`) is blocked without signed authorization (**403** `WALLET_CONTROL_PROOF_REQUIRED`) for product flows; there is **no V1 Smart Account wallet-control proof** (EIP-1271, Safe, multisig, etc. — **Part V** TODO). **Explore** (`POST …/policies/decisions/explore`) with a `scan_id`, and the assessment request (`POST …/policies/assessment/request`), refuse any scan whose Discovery detail does not qualify the address as `eoa` with **422** `ADDRESS_NOT_EOA`; every account type other than `eoa` is read as `unknown`. The wallet challenge and the signed persist refuse it the same way. **Frontend:** the SPA in **`VITE_CPM_DATA_SOURCE=api`** has no wired non-EOA persist client — see [cafe-frontend / `docs/cpm-developer.md`](../../cafe-frontend/docs/cpm-developer.md) (*Known limitation: Smart Account*).
-
-**CP-PERSIST V1 is signed off independently through this document** (Part VI frozen decisions). [`workplans/WORKPLAN_API.md`](../workplans/WORKPLAN_API.md) remains a broader API workplan and may keep its global proposal status.
-
-**E2E documentation (PR7):** [cafe-documentation `docs/architecture/cpm-v1-flow.md`](https://github.com/create2-labs/cafe-documentation/blob/main/docs/architecture/cpm-v1-flow.md), [cafe-frontend `docs/cpm-developer.md`](../../cafe-frontend/docs/cpm-developer.md), [cafe-deploy README — CP-PERSIST E2E](https://github.com/create2-labs/cafe-deploy/blob/main/README.md#cp-persist-v1--manual-e2e-and-troubleshooting).
-
-**Not a V1 gap:** Redis, `CPM_REDIS_URL`, `ChallengeStore` / `ProofStore` or `wallet_control_proof_id` — these are **V2 optional** hardening, not required for CP-PERSIST V1.
+**End-to-end documentation:** [cafe-documentation `docs/architecture/cpm-v1-flow.md`](https://github.com/create2-labs/cafe-documentation/blob/main/docs/architecture/cpm-v1-flow.md), [cafe-frontend `docs/cpm-developer.md`](../../cafe-frontend/docs/cpm-developer.md).
 
 ---
 
@@ -315,111 +268,48 @@ The following gap is **expected** after PR7 documentation delivery. It is **not*
 
 ### Discovery scan
 
-A **Discovery scan** observes public information about a wallet and produces a scan result.
-
-A scan may include:
-
-- `scan_id`
-- `wallet_address`
-- `chain_ids`
-- `wallet_type`
-- `current_pq_posture`
-- risk indicators
-- historical information
-- policy context input for CPM
-
-Discovery does not require proof of wallet ownership.
+A **Discovery scan** observes public information about a wallet and produces a scan result (`scan_id`, address, chain ids, account type, posture, risk indicators, policy context input for CPM). It does not require proof of wallet ownership.
 
 ### CP explore decision
 
-A CP explore decision queries CPM policy data and may propose candidate policies or explain rejected policies.
-It must not create an official policy for the wallet.
+A CP explore decision reads CPM policy data and proposes candidate policies or explains rejected ones. It never creates a policy for the wallet.
 
 ### Crypto Policy / CP
 
-A **Crypto Policy** describes the selected cryptographic posture, migration path or remediation plan associated with a scan result.
-
-Examples:
-
-- Classical-only wallet posture.
-- PQ-ready migration recommendation.
-- Hybrid migration path.
-- Required algorithm transition.
-- Wallet migration target posture.
-
-### CP draft (removed)
-
-**Removed in v1.0.0.** There is no server-side CP draft resource and no `/drafts*` API.
-Pre-persist editing uses **local editor state** only (FE: `sessionStorage` indexed by `scan_id` — NB2).
-Historical text below that describes platform drafts is superseded.
+A **Crypto Policy** describes the selected cryptographic posture and migration target associated with a scan result.
 
 ### Persisted CP
 
-A **persisted CP** is an official Crypto Policy associated with a wallet in CAFE, created by
-**`POST /api/cpm/v1/policies`** with valid wallet signed authorization (and business rejeu).
-A CP can only become persisted after successful wallet control proof.
+A **persisted CP** is the official Crypto Policy of a wallet in CAFE, created by **`POST /api/cpm/v1/policies`** with a valid wallet signed authorization, after the persist gates pass. There is no server-side draft: editing before persist is local editor state in the client.
 
 ### Wallet control proof
 
-A **wallet control proof** is a backend-verified proof that the authenticated user controls the wallet or is authorized to act for it.
-
-For the first implementation, wallet control proof is limited to **EOA signature verification**.
+A **wallet control proof** is a backend-verified proof that the authenticated user controls the wallet. It is limited to **EOA signature verification**.
 
 ---
 
 ## Core product rule
 
-The workflow must enforce the following separation:
+| What | How |
+| ---- | --- |
+| Discovery scan | allowed without wallet control proof |
+| CP explore | allowed without wallet control proof; non-persistent |
+| CP persist | requires a wallet signed authorization; creates the official wallet CP |
+| CP replace | `DELETE`, then a new signed persist; there is no update route |
+| CP delete | requires owner scope only; no wallet signature, because deletion only removes the user-owned CAFE recommendation and performs no wallet or on-chain action |
+| CP deactivate / remediation rollback | out of scope; its authorization model is not defined |
 
-
-| What                   | How                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------- |
-| Discovery scan         | allowed without wallet control proof                                            |
-| CP explore             | allowed without wallet control proof; non-persistent; non-actionable            |
-| CP draft               | allowed without wallet control proof; saved as unverified draft; non-actionable |
-| CP persist / replace   | requires wallet signed authorization; creates an official wallet CP                                                                 |
-| CP update              | requires wallet signed authorization or a still-valid authorization                                                                |
-| CP delete              | requires authenticated owner scope only; no wallet signature required in V1 because deletion only removes the user-owned CAFE recommendation |
-| CP deactivate / remediation rollback | out of scope for V1; authorization model to be defined later                                                           |
-
-
-Persist and update semantics may be refined in later PRs, but the model must not introduce a loophole where a user can persist or modify a CP for an EOA wallet without proving wallet control. **CP delete** in V1 is a product-level removal of the user-owned CAFE recommendation (`DELETE /api/cpm/v1/policies?id=…`); it does not assert a new wallet policy and does not perform any wallet or on-chain action. **Deactivate** is reserved for a future workflow where a policy is actually applied to or rolled back from wallet remediation — not the same as delete persisted CP.
+No path may persist a CP for an EOA wallet without proving wallet control.
 
 ---
 
 ## Interface-independent wallet authorization requirement
 
-Wallet signed authorization is mandatory for EOA CP persistence regardless of the interface used.
+Every interface (Web UI, CLI, direct API calls, future automation or integration tools) goes through the same backend-enforced persist contract. The Web UI may sign with a browser wallet; the CLI may use any signer that produces an EIP-191 `personal_sign` signature.
 
-The following interfaces must all go through the same backend-enforced persist contract:
+Clients **must** call `POST /api/cpm/v1/wallet-challenges` to obtain the canonical message, sign that message unchanged, then submit `signed_message` + `signature` to `POST /api/cpm/v1/policies`. The helper is stateless: it validates the scan and wallet bindings, computes `payload_sha256`, and returns the message; it stores nothing.
 
-- Web UI.
-- CLI.
-- Direct API usage.
-- Future automation tools.
-- Future admin or integration interfaces, unless explicitly exempted by a documented internal service contract.
-
-The Web UI may provide a MetaMask-based signing experience.
-
-The CLI may use a local wallet, hardware wallet, private key signer, external signer or wallet provider.
-
-UI and CLI **must** call `POST /api/cpm/v1/wallet-challenges` to obtain the canonical message before signing, then **must** submit `signed_message` + `signature` to `POST /api/cpm/v1/drafts/{draft_id}/persist`.
-
-The client **must** obtain the canonical authorization message from CPM before signing by calling:
-
-```http
-POST /api/cpm/v1/wallet-challenges
-```
-
-This helper is **stateless**: it validates draft / scan / wallet bindings and returns the canonical message to sign, but it stores nothing server-side.
-
-At persist time, CPM does not rely on stored challenge state. CPM verifies that the submitted `signed_message` exactly matches the canonical message expected for the wallet, chain, scan, draft, action and validity window (see §12 binding model), then verifies the EIP-191 / `personal_sign` signature. User and tenant scope are enforced separately via session/JWT and draft/scan ownership.
-
-Advanced clients must not invent an alternative message format. They may only sign the canonical message returned by CPM.
-
-The frontend must never be considered the source of trust.
-
-The backend must reject EOA CP persistence when no valid signed wallet authorization is verified at persist time.
+At persist time, CPM checks that `signed_message` exactly matches the canonical message expected for the wallet, chain, scan, payload hash, action, and validity window ([Canonical message](#canonical-message)), then verifies the signature. User and tenant scope are enforced separately, from the session and scan ownership. The frontend is never the source of trust: CPM rejects an EOA persist without a valid signed authorization.
 
 ---
 
@@ -838,7 +728,7 @@ Response:
 
 ## 12. Challenge message format
 
-> **v1.0.0:** see [Current normative contract](#current-normative-contract-v100--no-drafts) for the authoritative message (Payload SHA-256 replaces Draft ID). Text below is historical draft-based V1.
+> **v1.0.0:** see [Current normative contract](#current-contract) for the authoritative message (Payload SHA-256 replaces Draft ID). Text below is historical draft-based V1.
 
 **Decision (frozen for draft-based CP-PERSIST V1 — superseded):** EIP-191 / `personal_sign`-compatible signed message.
 
@@ -1395,7 +1285,7 @@ README cross-links for stateless CP-PERSIST V1
 
 No implementation in this PR.
 
-**Expected implementation gaps after this PR:** see [Expected implementation gaps (after PR4)](#expected-implementation-gaps-after-pr4). OpenAPI gap closed in **PR2** ([#51](https://github.com/create2-labs/cafe-crypto-policy-mgt/pull/51)); backend enforcement closed in **PR4** (CP-PERSIST-T4); Web UI closed in **PR5**; CLI closed in **PR6**; E2E docs closed in **PR7** (CP-PERSIST-T7). Remaining gap: non-EOA wallet types (Part V).
+**Expected implementation gaps after this PR:** see [Known gaps](#known-gaps). OpenAPI gap closed in **PR2** ([#51](https://github.com/create2-labs/cafe-crypto-policy-mgt/pull/51)); backend enforcement closed in **PR4** (CP-PERSIST-T4); Web UI closed in **PR5**; CLI closed in **PR6**; E2E docs closed in **PR7** (CP-PERSIST-T7). Remaining gap: non-EOA wallet types (Part V).
 
 Expected commit title:
 
@@ -1750,7 +1640,7 @@ Define audit requirements for institutional custody.
 
 # Part VI — Frozen decisions
 
-> **v1.0.0 amendment:** §§33–40 below are **superseded** by [Current normative contract (v1.0.0 — no drafts)](#current-normative-contract-v100--no-drafts)
+> **v1.0.0 amendment:** §§33–40 below are **superseded** by [Current normative contract (v1.0.0 — no drafts)](#current-contract)
 > and [`openapi/cpm-v1.yaml`](../openapi/cpm-v1.yaml). Kept for history of the draft-based V1 sign-off.
 
 The following decisions were frozen for the **draft-based** CP-PERSIST V1 (stateless signature-at-persist). **As of v1.0.0 / ADR_20260824_remove_cp_drafts**, engagement is **`POST /policies` signed** with `payload_sha256`; `/drafts*` is removed.
